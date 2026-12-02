@@ -1,0 +1,24 @@
+{
+  "decisions": [
+    "launch the beta on Friday the 13th",
+    "budget approved at 50,000 rupees"
+  ],
+  "action_items": [
+    {
+      "owner": "Rahul",
+      "task": "fix the login bug",
+      "deadline_text": "Wednesday"
+    },
+    {
+      "owner": "Priya",
+      "task": "prepare the demo slides",
+      "deadline_text": "Thursday evening"
+    },
+    {
+      "owner": null,
+      "task": "email the client about the delay",
+      "deadline_text": null
+    }
+  ],
+  "next_meeting": "Monday at 10"
+}

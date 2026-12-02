@@ -4,7 +4,7 @@
 - [x] **Phase 0: Bootstrap** — Memory files, folder structure, final plan, git init
 - [x] **Phase 1: Skeleton** — venv, requirements, .env.example, .gitignore, config, logging, Streamlit hello world
 - [x] **Phase 2: Transcription** — Transcriber interface, Gemini audio transcription, text/subtitle parsing (.txt, .vtt, .srt), tests
-- [ ] **Phase 3: LLM Intelligence** — Prompt, Pydantic schemas, chunking, validation/retry, non-hallucination, tests
+- [x] **Phase 3: LLM Intelligence** — Prompt, Pydantic schemas, chunking, validation/retry, non-hallucination, tests
 - [ ] **Phase 4: Integration** — Streamlit UI pipeline, SQLite history, error handling, tests
 - [ ] **Phase 5: Export and Quality** — Markdown/PDF export, editable action items, 3–5 sample evaluation, pytest
 - [ ] **Phase 6: Final Delivery** — README, Mermaid diagram, demo script, requirements check, cleanup, limitations
@@ -65,8 +65,22 @@
 - **Exact NEXT STEP**: Await user approval, then start Phase 3 (LLM intelligence: `src/schemas.py` extraction models, `src/summarizer.py` prompt, chunking, Pydantic JSON validation + retry, non-hallucination for missing owners/deadlines, and tests).
 
 ### Phase 3: LLM Intelligence
-- **Status**: NOT STARTED
-- **Exact NEXT STEP**: Implement Pydantic schemas, Gemini extractor, chunking, and retry logic after Phase 2.
+- **Status**: COMPLETE
+- **Files created/changed**:
+  - `DECISIONS.md`, `CONTEXT.md`, `PROGRESS.md`, `.gitignore`, `.env.example`
+  - `src/config.py`, `src/schemas.py`, `src/prompts.py`, `src/transcriber.py`, `src/summarizer.py`
+  - `scripts/summarize_cli.py`
+  - `tests/test_transcriber.py`, `tests/test_summarizer.py`, `tests/fixtures/ground_truth_sample_meeting.json`
+- **What works**:
+  - `GeminiAudioTranscriber` and `MeetingSummarizer` both catch/retry `httpx2.TransportError` / `httpcore2.NetworkError` / `TimeoutException` with clear `"Could not reach the Gemini API. Check your internet connection."` message.
+  - Raw LLM schemas (`RawMeetingAnalysis`, `RawActionItem`, `RawDecision`, `RawSummarySynthesis`) exclude code-set flags (`grounded`, `owner_verified`); `src/prompts.py` isolates system instructions, data delimiters, and validation feedback templates.
+  - `src/summarizer.py` handles structured JSON output, schema validation retries (up to 3), 429/5xx backoff, deterministic quote grounding (`difflib >= 0.9` sliding window, preserving ungrounded items with `grounded=False`), deterministic owner verification (`owner=None` if not in transcript), grounding stats, and segment-aligned chunking (`CHUNK_CHAR_LIMIT=24000`) + single merge-summary call.
+  - `scripts/summarize_cli.py` prints formatted tables with grounding/owner flags and saves JSON to gitignored `data/analyses/`.
+  - Offline `pytest -v -m "not integration"` passed: `28 passed, 2 deselected in 1.10s`.
+  - Live ground-truth integration test (`test_ground_truth_sample_meeting_integration`) ran ONCE and passed (`1 passed, 10 deselected in 3.05s`) with all 6 ground-truth checks PASS.
+- **What is broken / missing**:
+  - None for Phase 3. (`scripts/summarize_cli.py` itself was not executed separately against the live API to avoid using extra quota beyond the ground-truth integration test; CLI imports and missing-file check will be checked before commit.)
+- **Exact NEXT STEP**: Await user approval, then start Phase 4 (Integration: SQLite history in `src/storage.py` and end-to-end Streamlit UI in `app/main.py`).
 
 ### Phase 4: Integration
 - **Status**: NOT STARTED

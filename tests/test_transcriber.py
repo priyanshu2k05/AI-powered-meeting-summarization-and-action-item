@@ -11,6 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+import httpx2
 import pytest
 from google.genai import errors as genai_errors
 from pydantic import ValidationError
@@ -309,6 +310,63 @@ def test_gemini_transcriber_rejects_bad_file_type_and_oversized_file(tmp_path: P
         transcriber.transcribe(oversized_file)
 
     mock_client.models.generate_content.assert_not_called()
+
+
+def test_gemini_transcriber_retries_on_network_error_then_succeeds(tmp_path: Path) -> None:
+    audio_file = tmp_path / "synthetic_net_retry.mp3"
+    audio_file.write_bytes(b"ID3" + b"\x00" * 64)
+
+    ok_response = SimpleNamespace(
+        prompt_feedback=None,
+        parsed=_GeminiTranscriptPayload(
+            segments=[_GeminiSegmentSchema(text="Recovered after network blip.")]
+        ),
+        text="",
+    )
+
+    mock_client = MagicMock()
+    mock_client.models.generate_content.side_effect = [
+        httpx2.ConnectError("DNS lookup failed"),
+        ok_response,
+    ]
+    sleeps: list[float] = []
+
+    transcriber = GeminiAudioTranscriber(
+        settings=_make_dummy_settings(),
+        client=mock_client,
+        max_retries=3,
+        sleep_fn=sleeps.append,
+    )
+    result = transcriber.transcribe(audio_file)
+
+    assert len(result.segments) == 1
+    assert result.segments[0].text == "Recovered after network blip."
+    assert mock_client.models.generate_content.call_count == 2
+    assert sleeps == [1.0]
+
+
+def test_gemini_transcriber_network_error_exhausted_raises_clear_message(tmp_path: Path) -> None:
+    audio_file = tmp_path / "synthetic_net_fail.mp3"
+    audio_file.write_bytes(b"ID3" + b"\x00" * 64)
+
+    mock_client = MagicMock()
+    mock_client.models.generate_content.side_effect = httpx2.ReadTimeout("Timed out")
+    sleeps: list[float] = []
+
+    transcriber = GeminiAudioTranscriber(
+        settings=_make_dummy_settings(),
+        client=mock_client,
+        max_retries=3,
+        sleep_fn=sleeps.append,
+    )
+    with pytest.raises(
+        TranscriptionError,
+        match="Could not reach the Gemini API. Check your internet connection.",
+    ):
+        transcriber.transcribe(audio_file)
+
+    assert mock_client.models.generate_content.call_count == 3
+    assert sleeps == [1.0, 2.0]
 
 
 # ---------------------------------------------------------------------------

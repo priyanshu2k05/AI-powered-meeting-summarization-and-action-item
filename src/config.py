@@ -23,6 +23,9 @@ load_dotenv(dotenv_path=ENV_PATH, override=False)
 
 # Verified default model from Phase 1 `scripts/check_api.py` live check.
 DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+# Default character threshold above which transcripts are chunked (~6k tokens, well
+# below gemini-2.5-flash's 1,048,576 input token limit to preserve extraction recall).
+DEFAULT_CHUNK_CHAR_LIMIT = 24_000
 
 
 @dataclass(frozen=True)
@@ -33,6 +36,7 @@ class Settings:
     llm_model: str
     transcribe_model: str
     db_path: Path
+    chunk_char_limit: int = DEFAULT_CHUNK_CHAR_LIMIT
 
     def require_api_key(self) -> str:
         """Return the Gemini API key or raise a clear configuration error."""
@@ -53,11 +57,24 @@ def get_settings(require_api_key: bool = False) -> Settings:
     """
     load_dotenv(dotenv_path=ENV_PATH, override=False)
 
+    raw_chunk_limit = os.getenv("CHUNK_CHAR_LIMIT", "").strip()
+    try:
+        chunk_char_limit = int(raw_chunk_limit) if raw_chunk_limit else DEFAULT_CHUNK_CHAR_LIMIT
+    except ValueError as exc:
+        raise ValueError(
+            f"CHUNK_CHAR_LIMIT must be a positive integer, got '{raw_chunk_limit}'."
+        ) from exc
+    if chunk_char_limit <= 0:
+        raise ValueError(
+            f"CHUNK_CHAR_LIMIT must be a positive integer, got {chunk_char_limit}."
+        )
+
     settings = Settings(
         gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
         llm_model=os.getenv("LLM_MODEL", "").strip() or DEFAULT_GEMINI_MODEL,
         transcribe_model=os.getenv("TRANSCRIBE_MODEL", "").strip() or DEFAULT_GEMINI_MODEL,
         db_path=DATA_DIR / "meetings.db",
+        chunk_char_limit=chunk_char_limit,
     )
 
     if require_api_key:

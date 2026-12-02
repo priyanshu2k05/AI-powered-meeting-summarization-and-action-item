@@ -9,6 +9,8 @@ from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Any, Callable
 
+import httpcore2
+import httpx2
 from google import genai
 from google.genai import errors as genai_errors
 from google.genai import types as genai_types
@@ -447,17 +449,23 @@ class GeminiAudioTranscriber(Transcriber):
                         self._format_api_error(status_code)
                     ) from exc
                 self._sleep(float(2 ** (attempt - 1)))
-            except (TimeoutError, OSError) as exc:
+            except (
+                TimeoutError,
+                OSError,
+                httpx2.TransportError,
+                httpcore2.NetworkError,
+                httpcore2.TimeoutException,
+            ) as exc:
                 last_error = exc
                 logger.warning(
-                    "Transient network/timeout error on attempt %d/%d: %s",
+                    "Network/timeout error on attempt %d/%d: %s",
                     attempt,
                     self.max_retries,
                     type(exc).__name__,
                 )
                 if attempt == self.max_retries:
                     raise TranscriptionError(
-                        "Audio transcription timed out or encountered a network error. Please try again."
+                        "Could not reach the Gemini API. Check your internet connection."
                     ) from exc
                 self._sleep(float(2 ** (attempt - 1)))
             except Exception as exc:
