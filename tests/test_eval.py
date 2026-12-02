@@ -63,6 +63,7 @@ def test_score_case_perfect_and_imperfect_examples() -> None:
     assert res.deadline_matched_total == 1
     assert res.deadline_correct == 0
     assert res.deadline_accuracy == 0.0
+    assert res.lenient_deadline_accuracy == 0.0
     assert res.hallucinated_owners == 1
     assert res.grounded_items == 2
     assert res.total_items == 3
@@ -70,15 +71,47 @@ def test_score_case_perfect_and_imperfect_examples() -> None:
     agg = aggregate_results([res])
     assert agg.hallucinated_owners == 1
     assert agg.deadline_accuracy == 0.0
+    assert agg.lenient_deadline_accuracy == 0.0
 
 
-def test_score_case_zero_zero_casual_meeting() -> None:
-    gt = {"decisions": [], "action_items": []}
+def test_score_case_zero_zero_casual_meeting_is_na_and_excluded_from_micro_avg() -> None:
+    gt_empty = {"decisions": [], "action_items": []}
     empty_analysis = MeetingAnalysis(summary="Just casual chat.")
-    res = score_case("casual", empty_analysis, gt)
-    assert res.action_precision == 1.0
-    assert res.action_recall == 1.0
-    assert res.decision_precision == 1.0
-    assert res.decision_recall == 1.0
-    assert res.hallucinated_owners == 0
-    assert res.grounded_rate is None
+    res_empty = score_case("casual", empty_analysis, gt_empty)
+    assert res_empty.action_precision is None
+    assert res_empty.action_recall is None
+    assert res_empty.decision_precision is None
+    assert res_empty.decision_recall is None
+    assert res_empty.hallucinated_owners == 0
+    assert res_empty.grounded_rate is None
+
+    # Check lenient deadline ignores leading "by"/"before"/"until" and case
+    gt_with_dl = {
+        "decisions": [],
+        "action_items": [{"task": "Benchmark Redis", "owner": "Karan", "deadline_text": "Friday"}],
+    }
+    pred_with_by = MeetingAnalysis(
+        summary="Summary.",
+        action_items=[
+            ActionItem(
+                task="Benchmark Redis",
+                owner="Karan",
+                deadline_text="by friday",
+                priority="not_stated",
+                evidence_quote="Karan benchmark Redis by friday",
+                grounded=True,
+                owner_verified=True,
+            )
+        ],
+    )
+    res_dl = score_case("dl", pred_with_by, gt_with_dl)
+    assert res_dl.deadline_accuracy == 0.0
+    assert res_dl.lenient_deadline_accuracy == 1.0
+
+    # Micro-average denominator must NOT be inflated by the 0/0 casual case
+    agg = aggregate_results([res_empty, res_dl])
+    assert agg.action_tp == 1
+    assert agg.action_fp == 0
+    assert agg.action_fn == 0
+    assert agg.action_precision == 1.0
+    assert agg.action_recall == 1.0

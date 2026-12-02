@@ -23,10 +23,13 @@ Text normalization lowers case, strips punctuation, splits into whitespace token
 - **Decision Match** (greedy 1-to-1 best match):
   A predicted decision matches a ground-truth decision iff `token_overlap(pred.text, gt.text) >= 0.50`.
 - **Precision & Recall**:
-  - `precision = TP / (TP + FP)` (if `TP + FP == 0`: `1.0` when `FN == 0`, else `0.0`).
-  - `recall = TP / (TP + FN)` (if `TP + FN == 0`: `1.0` when `FP == 0`, else `0.0`).
-- **Deadline Accuracy (on matched action items)**:
+  - `precision = TP / (TP + FP)` (if `TP + FP == 0`: `None`, displayed as `"N/A (no expected items)"` when `FN == 0`, else `0.0`).
+  - `recall = TP / (TP + FN)` (if `TP + FN == 0`: `None`, displayed as `"N/A (no expected items)"` when `FP == 0`, else `0.0`).
+  - Cases with 0 expected and 0 predicted items (`TP = FP = FN = 0`) are excluded from micro-averaged aggregate denominators (`sum(TP) / sum(TP + FP)` and `sum(TP) / sum(TP + FN)`).
+- **Deadline Accuracy (Primary — Strict, on matched action items)**:
   Fraction of matched action items where normalized `pred.deadline_text == gt.deadline_text` (including both `None`).
+- **Lenient Deadline Accuracy (ADDED AFTER seeing results, on matched action items)**:
+  Secondary metric added after observing `"by Friday"` vs `"Friday"` mismatches in `case_03`. Compares matched `deadline_text` after normalizing case/whitespace/punctuation AND stripping a leading `"by"`, `"before"`, or `"until"`.
 - **Hallucinated-Owner Count**:
   Number of predicted action items that have a non-null `owner` when either:
   - the matched ground-truth item has `owner: null`, OR

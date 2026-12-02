@@ -7,7 +7,7 @@
 - [x] **Phase 3: LLM Intelligence** — Prompt, Pydantic schemas, chunking, validation/retry, non-hallucination, tests
 - [x] **Phase 4: Integration** — Streamlit UI pipeline, SQLite history, error handling, tests
 - [x] **Phase 5: Export and Quality** — Markdown/PDF export, editable action items, 3–5 sample evaluation, pytest
-- [ ] **Phase 6: Final Delivery** — README, Mermaid diagram, demo script, requirements check, cleanup, limitations
+- [x] **Phase 6: Final Delivery** — README, Mermaid diagram, demo script, requirements check, cleanup, limitations
 
 ---
 
@@ -123,5 +123,43 @@
 - **Exact NEXT STEP**: Await user approval, then start Phase 6 (Final Delivery: `README.md`, Mermaid architecture diagram, demo script, requirements check, cleanup, limitations & future work).
 
 ### Phase 6: Final Delivery
-- **Status**: NOT STARTED
-- **Exact NEXT STEP**: Finalize README, Mermaid diagram, demo script, cleanup, and final checks after Phase 5.
+- **Status**: COMPLETE
+- **Files created/changed**:
+  - `README.md`, `CONTEXT.md`, `DECISIONS.md`, `PROGRESS.md`
+  - `eval/README.md`, `src/evaluator.py`, `scripts/run_eval.py`, `tests/test_eval.py`, `docs/EVALUATION.md`
+  - `docs/ARCHITECTURE.md`, `docs/DEMO_SCRIPT.md`, `docs/VIVA_QA.md`, `docs/screenshots/.gitkeep`
+  - `samples/demo_seed_meeting.json`, `scripts/seed_demo.py`
+- **What works**:
+  - Recomputed `docs/EVALUATION.md` (`0` new API calls): `case_02_casual_discussion` shows `N/A (no expected items)` and is excluded from micro-average denominators; added post-hoc `lenient_deadline_accuracy` (`81.8%`, `9/11`) alongside strict primary `deadline_accuracy` (`63.6%`, `7/11`), plus honest `How to Read These Results` and `eval/real/` skipped note.
+  - Finalized `README.md`, `docs/ARCHITECTURE.md` (3 Mermaid diagrams), `docs/DEMO_SCRIPT.md`, `scripts/seed_demo.py` + `samples/demo_seed_meeting.json` (verified on temp DB), and `docs/VIVA_QA.md` (20 Q&As).
+  - Clean-install venv outside project (`%TEMP%\meeting_ai_clean_venv`) installed `requirements.txt` and passed `50 passed, 2 deselected in 3.76s` before deletion.
+  - Secret scan (`git grep`, `git log -S`, non-`.env` file scan for `AIza`) returned `0` matches; scratch files cleaned.
+- **What is broken / missing**:
+  - Mermaid diagrams in `docs/ARCHITECTURE.md` are NOT RENDER-TESTED (no local Mermaid renderer CLI installed).
+  - `docs/screenshots/` contains `.gitkeep` placeholders only (user to capture screenshots before presentation).
+  - `eval/real/` does not exist (no real-world user-annotated evaluation cases run).
+- **Exact NEXT STEP**: Project delivered (`v1.0` tagged).
+
+---
+
+## Project Status
+
+### What Works
+- Audio upload (`GeminiAudioTranscriber`, 11 formats <= 15 MB) and offline transcript parsing (`.txt`, `.vtt`, `.srt`, pasted text) behind `Transcriber` ABC.
+- Structured JSON extraction (`gemini-2.5-flash`, `RawMeetingAnalysis` -> Pydantic validation + 3 retries + 429/5xx/network backoff) with deterministic quote grounding (`difflib >= 0.90`), owner verification, and chunking (`CHUNK_CHAR_LIMIT=400000`).
+- Local SQLite persistence (`data/meetings.db`) with parameterized SQL, CRUD, and human-in-the-loop action-item editing (`user_edited`, preserving `grounded` & `evidence_quote`).
+- Pure Markdown, PDF (`fpdf2`), and JSON exports + offline demo backup seeder (`scripts/seed_demo.py`).
+- `50` offline tests (48 non-UI + 2 Streamlit `AppTest`) passing in both `.venv` and a clean outside-project venv.
+
+### What Is NOT Verified
+- Live audio transcription word-error-rate / spoken-audio accuracy against `samples/sample_meeting.ext.mpeg` (user to verify against audio).
+- Mermaid rendering in `docs/ARCHITECTURE.md` (NOT RENDER-TESTED).
+- General real-world precision/recall (no `eval/real/` cases exist; `docs/EVALUATION.md` covers 5 synthetic text cases, 1 run each).
+- Interactive browser file-picker upload and file download save dialog (verified via unit/pipeline tests + `AppTest` + headless HTTP 200 probe, not automated real-browser click-through).
+
+### Known Limitations
+- **Cloud API transmission:** Both audio and transcript text are sent to Google's Gemini API over HTTPS.
+- **15 MB inline audio cap:** Larger recordings are rejected with a clear message (Gemini Files API / audio splitting is future work).
+- **Windows Smart App Control:** Blocks unsigned `av` (`faster-whisper` dropped per D-005) and `pandas._libs._cyutility` (UI uses escaped Markdown tables per D-010).
+- **PDF Devanagari/complex scripts:** Standard Windows `arial.ttf` lacks Devanagari glyphs; PDFs never crash, and non-Latin-1/astral characters degrade safely.
+- **LLM non-determinism:** Even at `temperature=0.1`, outputs can occasionally vary across runs (mitigated by rule 6 and UI editing, not eliminated).

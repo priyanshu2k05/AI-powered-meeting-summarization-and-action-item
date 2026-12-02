@@ -1,0 +1,101 @@
+{
+  "llm_model": "gemini-2.5-flash",
+  "transcribe_model": "gemini-2.5-flash",
+  "transcript": {
+    "source_type": "audio",
+    "source_name": "sample_meeting.ext.mpeg",
+    "segments": [
+      {
+        "start": 1.408,
+        "end": 2.228,
+        "speaker": null,
+        "text": "Okay team."
+      },
+      {
+        "start": 2.678,
+        "end": 6.888,
+        "speaker": null,
+        "text": "Quick sync, we decide to launch the beta on Friday the 13th."
+      },
+      {
+        "start": 7.378,
+        "end": 11.838,
+        "speaker": null,
+        "text": "Rahul, please finish the login bugs fixed by Wednesday."
+      },
+      {
+        "start": 13.068,
+        "end": 29.398,
+        "speaker": null,
+        "text": "Priya, will prepare the demo slides by Thursday evening, someone needs to email the client about the delay, but we haven't decided who, budget approved at 50,000 rupees, next meeting is Monday at 10."
+      }
+    ]
+  },
+  "analysis": {
+    "title": "Quick Sync",
+    "summary": "The team held a quick sync and decided to launch the beta on Friday the 13th. Rahul was assigned to fix the login bugs by Wednesday, and Priya will prepare the demo slides by Thursday evening. Budget was approved at 50,000 rupees. The next meeting is scheduled for Monday at 10.",
+    "key_points": [
+      "Beta launch scheduled for Friday the 13th",
+      "Budget approved at 50,000 rupees"
+    ],
+    "decisions": [
+      {
+        "text": "Launch the beta on Friday the 13th",
+        "evidence_quote": "we decide to launch the beta on Friday the 13th",
+        "grounded": true
+      },
+      {
+        "text": "Budget approved at 50,000 rupees",
+        "evidence_quote": "budget approved at 50,000 rupees",
+        "grounded": true
+      }
+    ],
+    "action_items": [
+      {
+        "task": "Finish the login bugs",
+        "owner": "Rahul",
+        "deadline_text": "Wednesday",
+        "priority": "not_stated",
+        "evidence_quote": "Rahul, please finish the login bugs fixed by Wednesday.",
+        "grounded": true,
+        "owner_verified": true,
+        "owner_cleared": false,
+        "user_edited": false
+      },
+      {
+        "task": "Prepare the demo slides",
+        "owner": "Priya",
+        "deadline_text": "Thursday evening",
+        "priority": "not_stated",
+        "evidence_quote": "Priya, will prepare the demo slides by Thursday evening",
+        "grounded": true,
+        "owner_verified": true,
+        "owner_cleared": false,
+        "user_edited": false
+      },
+      {
+        "task": "Email the client about the delay",
+        "owner": null,
+        "deadline_text": null,
+        "priority": "not_stated",
+        "evidence_quote": "someone needs to email the client about the delay",
+        "grounded": true,
+        "owner_verified": false,
+        "owner_cleared": false,
+        "user_edited": false
+      }
+    ],
+    "open_questions": [
+      "Who will email the client about the delay?"
+    ],
+    "next_meeting": "Monday at 10",
+    "grounding_stats": {
+      "decisions_grounded": 2,
+      "decisions_ungrounded": 0,
+      "action_items_grounded": 3,
+      "action_items_ungrounded": 0,
+      "owners_verified": 2,
+      "owners_cleared": 0
+    }
+  }
+}

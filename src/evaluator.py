@@ -1,4 +1,4 @@
-"""Deterministic evaluation matcher and metrics for meeting analyses (Phase 5)."""
+"""Deterministic evaluation matcher and metrics for meeting analyses (Phases 5–6)."""
 
 from __future__ import annotations
 
@@ -34,6 +34,7 @@ STOP_WORDS = {
 }
 
 DEFAULT_MATCH_THRESHOLD = 0.50
+_LENIENT_DEADLINE_PREFIX_RE = re.compile(r"^(?:by|before|until)\s+", re.IGNORECASE)
 
 
 def normalize_tokens(text: str) -> set[str]:
@@ -54,7 +55,7 @@ def token_overlap(a: str, b: str) -> float:
 
 
 def normalize_optional(value: str | None) -> str | None:
-    """Normalize optional string values (`owner`, `deadline_text`) for exact comparison."""
+    """Normalize optional string values (`owner`, `deadline_text`) for strict comparison."""
     if value is None:
         return None
     cleaned = re.sub(r"[^\w\s]", " ", value.lower())
@@ -62,15 +63,24 @@ def normalize_optional(value: str | None) -> str | None:
     return collapsed or None
 
 
-def compute_precision_recall(tp: int, fp: int, fn: int) -> tuple[float, float]:
-    """Compute `(precision, recall)` handling empty ground-truth + empty prediction cleanly."""
+def normalize_deadline_lenient(value: str | None) -> str | None:
+    """Normalize `deadline_text` while ignoring leading 'by'/'before'/'until' and case."""
+    strict = normalize_optional(value)
+    if strict is None:
+        return None
+    stripped = _LENIENT_DEADLINE_PREFIX_RE.sub("", strict).strip()
+    return stripped or None
+
+
+def compute_precision_recall(tp: int, fp: int, fn: int) -> tuple[float | None, float | None]:
+    """Compute `(precision, recall)` returning `None` when 0 predicted and 0 expected (`0/0`)."""
     if tp + fp == 0:
-        precision = 1.0 if fn == 0 else 0.0
+        precision: float | None = None if fn == 0 else 0.0
     else:
         precision = tp / (tp + fp)
 
     if tp + fn == 0:
-        recall = 1.0 if fp == 0 else 0.0
+        recall: float | None = None if fp == 0 else 0.0
     else:
         recall = tp / (tp + fn)
 
@@ -85,16 +95,18 @@ class CaseEvalResult:
     action_tp: int
     action_fp: int
     action_fn: int
-    action_precision: float
-    action_recall: float
+    action_precision: float | None
+    action_recall: float | None
     decision_tp: int
     decision_fp: int
     decision_fn: int
-    decision_precision: float
-    decision_recall: float
+    decision_precision: float | None
+    decision_recall: float | None
     deadline_matched_total: int
     deadline_correct: int
     deadline_accuracy: float | None
+    lenient_deadline_correct: int
+    lenient_deadline_accuracy: float | None
     hallucinated_owners: int
     grounded_items: int
     total_items: int
@@ -105,22 +117,24 @@ class CaseEvalResult:
 
 @dataclass
 class AggregateEvalResult:
-    """Micro-averaged aggregate evaluation metrics across all cases."""
+    """Micro-averaged aggregate evaluation metrics across all evaluated cases."""
 
     cases: list[CaseEvalResult]
     action_tp: int
     action_fp: int
     action_fn: int
-    action_precision: float
-    action_recall: float
+    action_precision: float | None
+    action_recall: float | None
     decision_tp: int
     decision_fp: int
     decision_fn: int
-    decision_precision: float
-    decision_recall: float
+    decision_precision: float | None
+    decision_recall: float | None
     deadline_matched_total: int
     deadline_correct: int
     deadline_accuracy: float | None
+    lenient_deadline_correct: int
+    lenient_deadline_accuracy: float | None
     hallucinated_owners: int
     grounded_items: int
     total_items: int
@@ -201,20 +215,26 @@ def score_case(
     act_fn = len(gt_actions) - act_tp
     act_p, act_r = compute_precision_recall(act_tp, act_fp, act_fn)
 
-    # 3. Deadline accuracy on matched items + hallucinated-owner count
+    # 3. Strict & lenient deadline accuracy on matched items + hallucinated-owner count
     deadline_correct = 0
+    lenient_deadline_correct = 0
     for p_idx, g_idx in matched_pred_act.items():
-        pred_dl = normalize_optional(analysis.action_items[p_idx].deadline_text)
-        gt_dl = normalize_optional(gt_actions[g_idx].get("deadline_text"))
-        if pred_dl == gt_dl:
+        pred_raw = analysis.action_items[p_idx].deadline_text
+        gt_raw = gt_actions[g_idx].get("deadline_text")
+
+        if normalize_optional(pred_raw) == normalize_optional(gt_raw):
             deadline_correct += 1
         else:
             failures.append(
-                f"Deadline mismatch for '{analysis.action_items[p_idx].task}': "
-                f"pred={analysis.action_items[p_idx].deadline_text!r}, gt={gt_actions[g_idx].get('deadline_text')!r}"
+                f"Deadline mismatch (strict) for '{analysis.action_items[p_idx].task}': "
+                f"pred={pred_raw!r}, gt={gt_raw!r}"
             )
 
+        if normalize_deadline_lenient(pred_raw) == normalize_deadline_lenient(gt_raw):
+            lenient_deadline_correct += 1
+
     deadline_accuracy = (deadline_correct / act_tp) if act_tp > 0 else None
+    lenient_deadline_accuracy = (lenient_deadline_correct / act_tp) if act_tp > 0 else None
 
     gt_valid_owners = {
         normalize_optional(g.get("owner"))
@@ -269,6 +289,8 @@ def score_case(
         deadline_matched_total=act_tp,
         deadline_correct=deadline_correct,
         deadline_accuracy=deadline_accuracy,
+        lenient_deadline_correct=lenient_deadline_correct,
+        lenient_deadline_accuracy=lenient_deadline_accuracy,
         hallucinated_owners=hallucinated_owners,
         grounded_items=grounded_items,
         total_items=total_items,
@@ -279,7 +301,7 @@ def score_case(
 
 
 def aggregate_results(case_results: list[CaseEvalResult]) -> AggregateEvalResult:
-    """Compute micro-averaged aggregate metrics across all evaluated cases."""
+    """Compute micro-averaged aggregate metrics (excluding 0/0 cases from denominators)."""
     act_tp = sum(c.action_tp for c in case_results)
     act_fp = sum(c.action_fp for c in case_results)
     act_fn = sum(c.action_fn for c in case_results)
@@ -293,6 +315,9 @@ def aggregate_results(case_results: list[CaseEvalResult]) -> AggregateEvalResult
     dl_total = sum(c.deadline_matched_total for c in case_results)
     dl_correct = sum(c.deadline_correct for c in case_results)
     dl_acc = (dl_correct / dl_total) if dl_total > 0 else None
+
+    lenient_dl_correct = sum(c.lenient_deadline_correct for c in case_results)
+    lenient_dl_acc = (lenient_dl_correct / dl_total) if dl_total > 0 else None
 
     hallucinated = sum(c.hallucinated_owners for c in case_results)
     grounded = sum(c.grounded_items for c in case_results)
@@ -314,6 +339,8 @@ def aggregate_results(case_results: list[CaseEvalResult]) -> AggregateEvalResult
         deadline_matched_total=dl_total,
         deadline_correct=dl_correct,
         deadline_accuracy=dl_acc,
+        lenient_deadline_correct=lenient_dl_correct,
+        lenient_deadline_accuracy=lenient_dl_acc,
         hallucinated_owners=hallucinated,
         grounded_items=grounded,
         total_items=total_items,

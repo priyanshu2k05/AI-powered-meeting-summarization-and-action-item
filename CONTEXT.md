@@ -56,13 +56,17 @@ Linear, modular pipeline orchestrated by a single service layer and presented th
 ├── RULES.md            # Mandatory engineering & anti-hallucination rules
 ├── DECISIONS.md        # Log of technical decisions and rejected alternatives
 ├── PLAN.md             # Full 7-phase plan (Phase 0..6) with acceptance criteria
-├── README.md           # Project documentation (stub until Phase 6)
+├── README.md           # Complete project documentation, setup, usage, limitations, and future work
 ├── GEMINI.md           # Workspace agent rules pointing to memory files
 ├── pytest.ini          # Pytest configuration and integration marker registration
 ├── app/
 │   └── main.py         # Full Streamlit UI (inputs, results, edit action items, exports, history)
 ├── docs/
-│   └── EVALUATION.md   # Measured results and limitations from the 5-case synthetic evaluation
+│   ├── ARCHITECTURE.md # Mermaid component, sequence, and anti-hallucination diagrams
+│   ├── DEMO_SCRIPT.md  # 6-7 minute viva demo guide + offline backup plan
+│   ├── EVALUATION.md   # Measured results, post-hoc lenient metric, and limitations
+│   ├── VIVA_QA.md      # 20 examiner Q&As grounded in project evidence
+│   └── screenshots/    # UI screenshot placeholders (to be added by author)
 ├── eval/
 │   ├── README.md       # Frozen matching rules and evaluation metric definitions
 │   ├── cases/          # 5 synthetic evaluation transcripts
@@ -71,7 +75,8 @@ Linear, modular pipeline orchestrated by a single service layer and presented th
 │   ├── check_api.py    # Gemini API model discovery and tiny text smoke test
 │   ├── transcribe_cli.py # CLI tool to transcribe audio/text files and save JSON to data/
 │   ├── summarize_cli.py  # CLI tool to summarize transcript JSON/.txt/.vtt/.srt and save to data/analyses/
-│   └── run_eval.py     # Runs the 5 frozen eval cases once and writes docs/EVALUATION.md
+│   ├── run_eval.py     # Runs the 5 frozen eval cases once (or --recompute) and writes docs/EVALUATION.md
+│   └── seed_demo.py    # Seeds pre-saved real sample meeting into SQLite for offline demo backup
 ├── src/
 │   ├── __init__.py
 │   ├── config.py       # .env loader, Settings dataclass (including chunk_char_limit=400000), key validation
@@ -94,7 +99,7 @@ Linear, modular pipeline orchestrated by a single service layer and presented th
 │   ├── test_eval.py        # Evaluation matcher & metric unit tests
 │   └── test_ui.py          # Streamlit AppTest UI smoke tests
 ├── data/               # Local SQLite DB, transcripts, analyses, eval_runs, uploads (gitignored)
-└── samples/            # Sample transcripts/audio for tests & evaluation
+└── samples/            # sample_meeting.ext.mpeg + demo_seed_meeting.json for tests & demo fallback
 ```
 
 ## 5. Data Schemas (Implemented in Phases 2–3)
