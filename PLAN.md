@@ -14,22 +14,23 @@
   4. Git repository is initialized and Phase 0 is committed.
 
 ## Phase 1: Skeleton
-**Scope**: Set up Python `venv`, `requirements.txt`, `.env.example`, `.gitignore`, config module (`src/config.py`), logging module (`src/logger.py`), and a minimal "hello world" Streamlit app (`app/streamlit_app.py`).
+**Scope**: Set up Python 3.14.7 `.venv`, `requirements.txt`, `.env.example`, `.gitignore`, config module (`src/config.py`), logging module (`src/logger.py`), importable skeleton modules (`src/transcriber.py`, `src/summarizer.py`, `src/schemas.py`, `src/storage.py`, `src/exporter.py`), API smoke test (`scripts/check_api.py`), and a minimal "hello world" Streamlit app (`app/main.py`).
 - **Acceptance Criteria**:
-  1. Virtual environment created and core dependencies installed cleanly (verified against installed Python version).
-  2. `.gitignore` excludes `.env`, `venv/`, `__pycache__/`, `data/*.db`, temporary media files.
+  1. `.gitignore` created first and verified (`git check-ignore .env`).
+  2. Virtual environment (`.venv`) created on Python 3.14.7 and dependencies installed/pinned via `pip freeze`.
   3. `.env.example` documents required environment variables without secrets.
-  4. Config and logging modules load cleanly without errors.
-  5. Streamlit "hello world" app launches and responds cleanly.
-  6. Git commit completed for Phase 1.
+  4. Config, logging, and skeleton modules import cleanly without errors.
+  5. `scripts/check_api.py` verifies available Gemini models and runs a minimal text call.
+  6. Streamlit "hello world" app launches headless and responds cleanly.
+  7. Git commit completed for Phase 1 without `.env`.
 
 ## Phase 2: Transcription
-**Scope**: Implement audio/video upload handling, ffmpeg/PyAV decoding verification, `faster-whisper` local transcription with timestamps, pasted-transcript ingestion path, and tests with a short sample file.
+**Scope**: Implement `Transcriber` interface and Gemini API audio transcription (`src/transcriber.py`), plus text/subtitle parsing & normalization for pasted text, `.txt`, `.vtt`, and `.srt` files, and tests with short sample files.
 - **Acceptance Criteria**:
-  1. Audio/video files can be converted/decoded and transcribed locally via `faster-whisper` with timestamps (`start`, `end`, `text`).
-  2. Pasted-transcript path validates and normalizes plain text input.
-  3. Graceful error handling for unsupported/corrupt/empty files.
-  4. `pytest` tests pass using a real short sample audio file and sample text.
+  1. Text input path parses and normalizes pasted transcripts, `.txt`, `.vtt`, and `.srt` files.
+  2. Gemini audio transcription path implements the `Transcriber` interface and handles supported audio files cleanly.
+  3. Graceful error handling for unsupported/corrupt/empty inputs and API failures.
+  4. `pytest` tests pass using sample text/subtitle files and audio transcription tests.
   5. Git commit completed for Phase 2.
 
 ## Phase 3: LLM Intelligence
@@ -45,7 +46,7 @@
 ## Phase 4: Integration
 **Scope**: Connect transcription and LLM pipelines to the Streamlit UI (file upload / transcript paste tabs, progress feedback, structured results tabs), implement SQLite meeting history (`src/storage.py`), and add error handling for bad files and API failures.
 - **Acceptance Criteria**:
-  1. End-to-end flow works in Streamlit for both pasted transcript and audio/video upload.
+  1. End-to-end flow works in Streamlit for pasted/uploaded text (`.txt`, `.vtt`, `.srt`) and audio upload.
   2. Results display cleanly across tabs (Transcript, Summary & Decisions, Action Items).
   3. Meetings save to SQLite and can be reloaded from history sidebar/view.
   4. Bad inputs, missing API keys, and API errors show user-friendly messages without crashing Streamlit.
