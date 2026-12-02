@@ -30,16 +30,17 @@ Linear, modular pipeline orchestrated by a single service layer and presented th
    - Path A (Audio): Accepts uploaded audio file and transcribes via a `Transcriber` interface backed by Gemini API audio understanding (pluggable for future backends).
    - Path B (Text): Accepts pasted transcript or `.txt`, `.vtt`, `.srt` files and parses/normalizes segments and text.
 2. **LLM Intelligence Layer (`src/summarizer.py`, `src/prompts.py`, `src/schemas.py`)**:
-   - Handles long transcripts via segment-aligned chunking (`CHUNK_CHAR_LIMIT`, default 24,000 chars) + deterministic dedupe + 1 merge-summary call.
+   - Handles long transcripts via segment-aligned chunking (`CHUNK_CHAR_LIMIT`, default 400,000 chars) + deterministic dedupe + 1 merge-summary call.
    - Calls Gemini API (`temperature=0.1`) with strict prompt delimiters and instructions for JSON output matching raw Pydantic schemas (`RawMeetingAnalysis` — no code-set flags exposed to LLM).
-   - Enforces non-hallucination for missing fields (`owner=None`, `deadline_text=None`, `priority="not_stated"`) and runs deterministic code-side grounding (`difflib >= 0.9` sliding window) + owner verification checks (`grounded`, `owner_verified`, `GroundingStats`).
+   - Enforces non-hallucination for missing fields (`owner=None`, `deadline_text=None`, `priority="not_stated"`) and runs deterministic code-side grounding (`difflib >= 0.9` sliding window) + owner verification checks (`grounded`, `owner_verified`, `owner_cleared`, `GroundingStats`).
    - Validates response with Pydantic and retries on validation/parse failure (with error feedback) or transient 429/5xx/network errors.
-3. **Persistence Layer (`src/storage.py`)**:
-   - Stores processed meetings, transcripts, summaries, decisions, and editable action items in SQLite.
+3. **Orchestration & Persistence Layers (`src/pipeline.py`, `src/storage.py`)**:
+   - `MeetingPipeline` (`src/pipeline.py`) orchestrates `Transcribing` -> `Analyzing` -> `Saving`, maps errors into `PipelineError(user_message)`, sanitizes filenames, and cleans up temporary upload directories immediately (even on failure).
+   - `src/storage.py` persists meetings in SQLite (`data/meetings.db`) using parameterized queries, context-managed connections, and Pydantic re-validation on read (`save_meeting`, `list_meetings`, `get_meeting`, `update_analysis`, `delete_meeting`).
 4. **Export Layer (`src/exporter.py`)**:
-   - Renders meeting notes (transcript optional or included, summary, decisions, action items) to downloadable Markdown (`.md`) and PDF (`.pdf`).
+   - Renders meeting notes (transcript optional or included, summary, decisions, action items) to downloadable Markdown (`.md`) and PDF (`.pdf`) (Phase 5).
 5. **Presentation Layer (`app/main.py`)**:
-   - Upload audio or paste/upload transcript, show progress, inspect results in tabs (Transcript, Summary & Decisions, Action Items), edit action items, browse SQLite history, and export Markdown/PDF.
+   - Sidebar meeting history (select to open, delete with confirmation), 3 input tabs (`Upload audio`, `Upload transcript (.txt/.vtt/.srt)`, `Paste text`), `st.status` progress stages, offline text parse preview, and 4 result tabs (`Summary`, `Decisions`, `Action items`, `Transcript`) rendered without `pandas` (`st.markdown` table, D-010).
 
 ## 4. Folder Structure
 ```text
@@ -58,25 +59,29 @@ Linear, modular pipeline orchestrated by a single service layer and presented th
 ├── GEMINI.md           # Workspace agent rules pointing to memory files
 ├── pytest.ini          # Pytest configuration and integration marker registration
 ├── app/
-│   └── main.py         # Streamlit UI entrypoint (hello-world skeleton in Phase 1)
+│   └── main.py         # Full Streamlit UI (history sidebar, 3 input tabs, 4 result tabs)
 ├── scripts/
 │   ├── check_api.py    # Gemini API model discovery and tiny text smoke test
 │   ├── transcribe_cli.py # CLI tool to transcribe audio/text files and save JSON to data/
 │   └── summarize_cli.py  # CLI tool to summarize transcript JSON/.txt/.vtt/.srt and save to data/analyses/
 ├── src/
 │   ├── __init__.py
-│   ├── config.py       # .env loader, Settings dataclass (including chunk_char_limit), key validation
+│   ├── config.py       # .env loader, Settings dataclass (including chunk_char_limit=400000), key validation
 │   ├── logger.py       # Stdlib logging setup (Streamlit rerun-safe)
 │   ├── prompts.py      # Named system instructions, delimiter constants, and retry templates
 │   ├── schemas.py      # Pydantic models (Transcript, Raw* LLM schemas, verified MeetingAnalysis)
 │   ├── transcriber.py  # Transcriber interface + Gemini audio & text/subtitle parsers
 │   ├── summarizer.py   # Prompting, chunking, Gemini JSON extraction, grounding checks, retry
-│   ├── storage.py      # SQLite meeting persistence (Phase 4)
+│   ├── pipeline.py     # UI-independent orchestration, temp upload cleanup, PipelineError mapping
+│   ├── storage.py      # SQLite meeting persistence (parameterized SQL + Pydantic validation)
 │   └── exporter.py     # Markdown and PDF export (Phase 5)
 ├── tests/
 │   ├── fixtures/       # Synthetic text/VTT/SRT fixtures + ground_truth_sample_meeting.json
 │   ├── test_transcriber.py # Transcription unit tests + @pytest.mark.integration audio test
-│   └── test_summarizer.py  # Summarization unit tests + @pytest.mark.integration ground-truth test
+│   ├── test_summarizer.py  # Summarization unit tests + @pytest.mark.integration ground-truth test
+│   ├── test_storage.py     # SQLite storage unit tests
+│   ├── test_pipeline.py    # Pipeline orchestration & error-mapping unit tests
+│   └── test_ui.py          # Streamlit AppTest UI smoke tests
 ├── data/               # Local SQLite database, transcripts, and transient uploads (gitignored)
 └── samples/            # Sample transcripts/audio for tests & evaluation
 ```
@@ -84,11 +89,11 @@ Linear, modular pipeline orchestrated by a single service layer and presented th
 ## 5. Data Schemas (Implemented in Phases 2–3)
 - **TranscriptSegment**: `start` (float | None, seconds), `end` (float | None, seconds), `speaker` (str | None), `text` (non-empty str)
 - **Transcript**: `segments` (non-empty list of `TranscriptSegment`), `source_type` (`"audio" | "text" | "vtt" | "srt" | "pasted"`), `source_name` (str), `full_text` (property)
-- **ActionItem**: `task` (str), `owner` (str | None), `deadline_text` (str | None), `priority` (Literal `"high" | "medium" | "low" | "not_stated"`), `evidence_quote` (str), `grounded` (bool, set by code), `owner_verified` (bool, set by code)
+- **ActionItem**: `task` (str), `owner` (str | None), `deadline_text` (str | None), `priority` (Literal `"high" | "medium" | "low" | "not_stated"`), `evidence_quote` (str), `grounded` (bool, set by code), `owner_verified` (bool, set by code), `owner_cleared` (bool, set by code)
 - **Decision**: `text` (str), `evidence_quote` (str), `grounded` (bool, set by code)
 - **GroundingStats**: `decisions_grounded`, `decisions_ungrounded`, `action_items_grounded`, `action_items_ungrounded`, `owners_verified`, `owners_cleared`
 - **MeetingAnalysis**: `title` (str | None), `summary` (str), `key_points` (list[str]), `decisions` (list[Decision]), `action_items` (list[ActionItem]), `open_questions` (list[str]), `next_meeting` (str | None), `grounding_stats` (GroundingStats)
-- **MeetingRecord (SQLite, Phase 4)**: `id`, `title`, `created_at`, `source_type`, `source_name`, `transcript_text`, `transcript_segments_json`, `summary`, `decisions_json`, `action_items_json`, `llm_model`, `transcribe_model`
+- **MeetingRecord (SQLite)**: `id`, `title`, `created_at`, `source_type`, `source_name`, `transcript` (`Transcript`), `analysis` (`MeetingAnalysis`), `llm_model`, `transcribe_model`, `updated_at`
 
 ## 6. Key Decisions Summary
 *(See `DECISIONS.md` for full log.)*

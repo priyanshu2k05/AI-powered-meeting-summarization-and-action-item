@@ -207,6 +207,7 @@ class ActionItem(BaseModel):
     evidence_quote: str
     grounded: bool
     owner_verified: bool
+    owner_cleared: bool = False
 
 
 class Decision(BaseModel):

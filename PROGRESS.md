@@ -5,7 +5,7 @@
 - [x] **Phase 1: Skeleton** — venv, requirements, .env.example, .gitignore, config, logging, Streamlit hello world
 - [x] **Phase 2: Transcription** — Transcriber interface, Gemini audio transcription, text/subtitle parsing (.txt, .vtt, .srt), tests
 - [x] **Phase 3: LLM Intelligence** — Prompt, Pydantic schemas, chunking, validation/retry, non-hallucination, tests
-- [ ] **Phase 4: Integration** — Streamlit UI pipeline, SQLite history, error handling, tests
+- [x] **Phase 4: Integration** — Streamlit UI pipeline, SQLite history, error handling, tests
 - [ ] **Phase 5: Export and Quality** — Markdown/PDF export, editable action items, 3–5 sample evaluation, pytest
 - [ ] **Phase 6: Final Delivery** — README, Mermaid diagram, demo script, requirements check, cleanup, limitations
 
@@ -83,8 +83,24 @@
 - **Exact NEXT STEP**: Await user approval, then start Phase 4 (Integration: SQLite history in `src/storage.py` and end-to-end Streamlit UI in `app/main.py`).
 
 ### Phase 4: Integration
-- **Status**: NOT STARTED
-- **Exact NEXT STEP**: Connect pipeline to Streamlit UI and SQLite storage after Phase 3.
+- **Status**: COMPLETE
+- **Files created/changed**:
+  - `DECISIONS.md`, `CONTEXT.md`, `PROGRESS.md`, `.env.example`
+  - `src/config.py`, `src/prompts.py`, `src/schemas.py`, `src/summarizer.py`, `src/storage.py`, `src/pipeline.py`
+  - `app/main.py`
+  - `tests/test_storage.py`, `tests/test_pipeline.py`, `tests/test_ui.py`
+- **What works**:
+  - Task 0a & 0b: `DEFAULT_CHUNK_CHAR_LIMIT=400_000` justified in D-009; imperative `task` prompt updated and `test_ground_truth_sample_meeting_integration` re-passed (`6/6` checks PASS).
+  - `src/storage.py`: Parameterized SQLite persistence (`init_db`, `save_meeting`, `list_meetings`, `get_meeting`, `update_analysis`, `delete_meeting`) with context-managed connections and Pydantic re-validation on read.
+  - `src/pipeline.py`: `MeetingPipeline` (`process_audio`, `process_text`, `process_uploaded_bytes`), progress stages (`Transcribing`, `Analyzing`, `Saving`), sanitized temp-file handling with guaranteed deletion, and unified `PipelineError(user_message)`.
+  - `app/main.py`: Full Streamlit UI (history sidebar with delete confirmation, 3 input tabs, `st.status`, offline parse preview, 4 result tabs, Gemini API notice, missing-key disabled Process buttons, escaped Markdown Action Items table avoiding `pandas._cyutility` Smart App Control block per D-010).
+  - Offline tests passing: `41 passed, 2 deselected in 1.18s` (non-UI in sandbox) + `2 passed in 2.20s` (`tests/test_ui.py` via `AppTest`).
+  - Live end-to-end `process_audio` run on `samples/sample_meeting.ext.mpeg` with temp DB succeeded (`id=1`, `title="Quick Sync"`, `decisions=1`, `action_items=3`, `4/4` grounded, `2` owners verified).
+  - Headless Streamlit `app/main.py` served `HEALTH: 200 ok` and `ROOT: 200 7863` on `127.0.0.1:8510`.
+- **What is broken / missing**:
+  - `AppTest` cannot execute inside the Antigravity terminal sandbox (socket/runner restriction) or simulate native browser `st.file_uploader` / live browser rendering directly; tested outside sandbox via `AppTest` for UI load, missing key, offline parse, and mocked pasted-text flow, plus headless server HTTP 200 probe.
+  - `st.dataframe`/`st.table` cannot be used on this machine because Windows Smart App Control blocks `pandas._libs._cyutility` (resolved cleanly via escaped Markdown table, D-010).
+- **Exact NEXT STEP**: Await user approval, then start Phase 5 (Export & Quality: Markdown/PDF export in `src/exporter.py`, UI action-item editing saved to SQLite, evaluation on 3–5 sample meetings, and full `pytest` run).
 
 ### Phase 5: Export and Quality
 - **Status**: NOT STARTED

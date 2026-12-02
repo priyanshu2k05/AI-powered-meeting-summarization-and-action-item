@@ -132,11 +132,13 @@ def _ground_raw_analysis(raw: RawMeetingAnalysis, transcript_text: str) -> Meeti
     for item in raw.action_items:
         grounded = is_quote_grounded(item.evidence_quote, transcript_text)
         verified_owner, owner_ok = verify_owner_in_transcript(item.owner, transcript_text)
+        was_cleared = False
         if item.owner is not None:
             if owner_ok:
                 owners_verified += 1
             else:
                 owners_cleared += 1
+                was_cleared = True
         action_items.append(
             ActionItem(
                 task=item.task,
@@ -146,6 +148,7 @@ def _ground_raw_analysis(raw: RawMeetingAnalysis, transcript_text: str) -> Meeti
                 evidence_quote=item.evidence_quote,
                 grounded=grounded,
                 owner_verified=owner_ok,
+                owner_cleared=was_cleared,
             )
         )
 

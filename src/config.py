@@ -23,9 +23,12 @@ load_dotenv(dotenv_path=ENV_PATH, override=False)
 
 # Verified default model from Phase 1 `scripts/check_api.py` live check.
 DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
-# Default character threshold above which transcripts are chunked (~6k tokens, well
-# below gemini-2.5-flash's 1,048,576 input token limit to preserve extraction recall).
-DEFAULT_CHUNK_CHAR_LIMIT = 24_000
+# Default character threshold above which transcripts are chunked.
+# gemini-2.5-flash supports 1,048,576 input tokens (~3.5-4M+ chars) and 65,536
+# output tokens. 400,000 chars (~100k-160k tokens even conservatively) handles
+# typical 1-4 hour meetings in one call while leaving >850k tokens margin for
+# prompt/schema/output; chunking remains active for exceptional transcripts.
+DEFAULT_CHUNK_CHAR_LIMIT = 400_000
 
 
 @dataclass(frozen=True)
