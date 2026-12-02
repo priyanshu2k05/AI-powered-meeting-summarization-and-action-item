@@ -16,7 +16,7 @@ from pydantic import BaseModel, ValidationError
 
 from src.config import get_settings
 from src.logger import get_logger
-from src.schemas import MeetingAnalysis, Transcript
+from src.schemas import ActionItem, GroundingStats, MeetingAnalysis, PriorityLevel, Transcript
 
 logger = get_logger(__name__)
 
@@ -260,3 +260,103 @@ def delete_meeting(meeting_id: int, db_path: Path | None = None) -> bool:
     if deleted:
         logger.info("Deleted meeting id=%d", meeting_id)
     return deleted
+
+
+def apply_action_item_edits(
+    analysis: MeetingAnalysis,
+    edited_rows: list[dict[str, object]],
+    new_item: dict[str, object] | None = None,
+) -> MeetingAnalysis:
+    """Apply UI edits, deletions, and an optional new action item to `MeetingAnalysis`.
+
+    Preserves `grounded` and `evidence_quote` on edited items, marks modified or
+    newly added items with `user_edited=True`, and validates non-empty tasks.
+    """
+    if len(edited_rows) != len(analysis.action_items):
+        raise StorageError("Action item count mismatch while applying edits.")
+
+    updated_items: list[ActionItem] = []
+    for orig, row in zip(analysis.action_items, edited_rows):
+        if bool(row.get("delete", False)):
+            continue
+
+        task = str(row.get("task", "")).strip()
+        if not task:
+            raise StorageError("Action item task cannot be empty.")
+
+        raw_owner = str(row.get("owner") or "").strip()
+        owner = None if (not raw_owner or raw_owner.lower() == "unassigned") else raw_owner
+
+        raw_deadline = str(row.get("deadline_text") or "").strip()
+        deadline_text = None if (not raw_deadline or raw_deadline.lower() == "not stated") else raw_deadline
+
+        priority = str(row.get("priority", orig.priority)).strip().lower()
+        if priority not in ("high", "medium", "low", "not_stated"):
+            raise StorageError(f"Invalid priority value: '{priority}'.")
+
+        changed = (
+            task != orig.task
+            or owner != orig.owner
+            or deadline_text != orig.deadline_text
+            or priority != orig.priority
+        )
+
+        # Keep grounded and evidence_quote strictly unchanged on edit.
+        updated_items.append(
+            ActionItem(
+                task=task,
+                owner=owner,
+                deadline_text=deadline_text,
+                priority=priority,  # type: ignore[arg-type]
+                evidence_quote=orig.evidence_quote,
+                grounded=orig.grounded,
+                owner_verified=orig.owner_verified if owner == orig.owner else False,
+                owner_cleared=orig.owner_cleared if owner == orig.owner else False,
+                user_edited=orig.user_edited or changed,
+            )
+        )
+
+    if new_item is not None:
+        new_task = str(new_item.get("task") or "").strip()
+        new_owner_raw = str(new_item.get("owner") or "").strip()
+        new_deadline_raw = str(new_item.get("deadline_text") or "").strip()
+        new_priority = str(new_item.get("priority") or "not_stated").strip().lower()
+
+        if not new_task and (new_owner_raw or new_deadline_raw):
+            raise StorageError("New action item task cannot be empty when owner or deadline is provided.")
+
+        if new_task:
+            if new_priority not in ("high", "medium", "low", "not_stated"):
+                raise StorageError(f"Invalid priority value: '{new_priority}'.")
+            updated_items.append(
+                ActionItem(
+                    task=new_task,
+                    owner=None if (not new_owner_raw or new_owner_raw.lower() == "unassigned") else new_owner_raw,
+                    deadline_text=None if (not new_deadline_raw or new_deadline_raw.lower() == "not stated") else new_deadline_raw,
+                    priority=new_priority,  # type: ignore[arg-type]
+                    evidence_quote="(Added manually by user)",
+                    grounded=False,
+                    owner_verified=False,
+                    owner_cleared=False,
+                    user_edited=True,
+                )
+            )
+
+    decisions_grounded = sum(1 for d in analysis.decisions if d.grounded)
+    actions_grounded = sum(1 for a in updated_items if a.grounded)
+    owners_verified = sum(1 for a in updated_items if a.owner_verified)
+    new_stats = GroundingStats(
+        decisions_grounded=decisions_grounded,
+        decisions_ungrounded=len(analysis.decisions) - decisions_grounded,
+        action_items_grounded=actions_grounded,
+        action_items_ungrounded=len(updated_items) - actions_grounded,
+        owners_verified=owners_verified,
+        owners_cleared=analysis.grounding_stats.owners_cleared,
+    )
+
+    return analysis.model_copy(
+        update={
+            "action_items": updated_items,
+            "grounding_stats": new_stats,
+        }
+    )

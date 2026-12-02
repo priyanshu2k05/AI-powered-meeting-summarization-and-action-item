@@ -38,9 +38,10 @@ Linear, modular pipeline orchestrated by a single service layer and presented th
    - `MeetingPipeline` (`src/pipeline.py`) orchestrates `Transcribing` -> `Analyzing` -> `Saving`, maps errors into `PipelineError(user_message)`, sanitizes filenames, and cleans up temporary upload directories immediately (even on failure).
    - `src/storage.py` persists meetings in SQLite (`data/meetings.db`) using parameterized queries, context-managed connections, and Pydantic re-validation on read (`save_meeting`, `list_meetings`, `get_meeting`, `update_analysis`, `delete_meeting`).
 4. **Export Layer (`src/exporter.py`)**:
-   - Renders meeting notes (transcript optional or included, summary, decisions, action items) to downloadable Markdown (`.md`) and PDF (`.pdf`) (Phase 5).
+   - Pure functions (`to_markdown`, `to_pdf_bytes`, `to_json`) rendering meeting notes (title, date, summary, key points, decisions, action items with `"Unassigned"`, `"needs verification"`, and `"edited by you"` markers, open questions, next meeting, and full transcript).
+   - PDF export uses `fpdf2` with `C:\Windows\Fonts\arial.ttf` when present (or safe Latin-1 `Helvetica` fallback with replacement note).
 5. **Presentation Layer (`app/main.py`)**:
-   - Sidebar meeting history (select to open, delete with confirmation), 3 input tabs (`Upload audio`, `Upload transcript (.txt/.vtt/.srt)`, `Paste text`), `st.status` progress stages, offline text parse preview, and 4 result tabs (`Summary`, `Decisions`, `Action items`, `Transcript`) rendered without `pandas` (`st.markdown` table, D-010).
+   - Sidebar meeting history (select to open, delete with confirmation), 3 input tabs (`Upload audio`, `Upload transcript (.txt/.vtt/.srt)`, `Paste text`), `st.status` progress stages, offline text parse preview, 4 result tabs (`Summary`, `Decisions`, `Action items`, `Transcript`) rendered without `pandas` (`st.markdown` table, D-010), editable action items (`st.form` edit/delete/add saved via `storage.update_analysis`), and Markdown/PDF/JSON download buttons.
 
 ## 4. Folder Structure
 ```text
@@ -59,11 +60,18 @@ Linear, modular pipeline orchestrated by a single service layer and presented th
 ├── GEMINI.md           # Workspace agent rules pointing to memory files
 ├── pytest.ini          # Pytest configuration and integration marker registration
 ├── app/
-│   └── main.py         # Full Streamlit UI (history sidebar, 3 input tabs, 4 result tabs)
+│   └── main.py         # Full Streamlit UI (inputs, results, edit action items, exports, history)
+├── docs/
+│   └── EVALUATION.md   # Measured results and limitations from the 5-case synthetic evaluation
+├── eval/
+│   ├── README.md       # Frozen matching rules and evaluation metric definitions
+│   ├── cases/          # 5 synthetic evaluation transcripts
+│   └── ground_truth/   # 5 frozen ground-truth JSON expectations
 ├── scripts/
 │   ├── check_api.py    # Gemini API model discovery and tiny text smoke test
 │   ├── transcribe_cli.py # CLI tool to transcribe audio/text files and save JSON to data/
-│   └── summarize_cli.py  # CLI tool to summarize transcript JSON/.txt/.vtt/.srt and save to data/analyses/
+│   ├── summarize_cli.py  # CLI tool to summarize transcript JSON/.txt/.vtt/.srt and save to data/analyses/
+│   └── run_eval.py     # Runs the 5 frozen eval cases once and writes docs/EVALUATION.md
 ├── src/
 │   ├── __init__.py
 │   ├── config.py       # .env loader, Settings dataclass (including chunk_char_limit=400000), key validation
@@ -73,23 +81,26 @@ Linear, modular pipeline orchestrated by a single service layer and presented th
 │   ├── transcriber.py  # Transcriber interface + Gemini audio & text/subtitle parsers
 │   ├── summarizer.py   # Prompting, chunking, Gemini JSON extraction, grounding checks, retry
 │   ├── pipeline.py     # UI-independent orchestration, temp upload cleanup, PipelineError mapping
-│   ├── storage.py      # SQLite meeting persistence (parameterized SQL + Pydantic validation)
-│   └── exporter.py     # Markdown and PDF export (Phase 5)
+│   ├── storage.py      # SQLite meeting persistence and action-item edit helper
+│   ├── exporter.py     # Pure Markdown, PDF (`fpdf2`), and JSON exporters
+│   └── evaluator.py    # Deterministic evaluation matcher and metric aggregation
 ├── tests/
 │   ├── fixtures/       # Synthetic text/VTT/SRT fixtures + ground_truth_sample_meeting.json
 │   ├── test_transcriber.py # Transcription unit tests + @pytest.mark.integration audio test
 │   ├── test_summarizer.py  # Summarization unit tests + @pytest.mark.integration ground-truth test
-│   ├── test_storage.py     # SQLite storage unit tests
+│   ├── test_storage.py     # SQLite storage & action-item edit unit tests
 │   ├── test_pipeline.py    # Pipeline orchestration & error-mapping unit tests
+│   ├── test_exporter.py    # Markdown, PDF, and JSON export unit tests
+│   ├── test_eval.py        # Evaluation matcher & metric unit tests
 │   └── test_ui.py          # Streamlit AppTest UI smoke tests
-├── data/               # Local SQLite database, transcripts, and transient uploads (gitignored)
+├── data/               # Local SQLite DB, transcripts, analyses, eval_runs, uploads (gitignored)
 └── samples/            # Sample transcripts/audio for tests & evaluation
 ```
 
 ## 5. Data Schemas (Implemented in Phases 2–3)
 - **TranscriptSegment**: `start` (float | None, seconds), `end` (float | None, seconds), `speaker` (str | None), `text` (non-empty str)
 - **Transcript**: `segments` (non-empty list of `TranscriptSegment`), `source_type` (`"audio" | "text" | "vtt" | "srt" | "pasted"`), `source_name` (str), `full_text` (property)
-- **ActionItem**: `task` (str), `owner` (str | None), `deadline_text` (str | None), `priority` (Literal `"high" | "medium" | "low" | "not_stated"`), `evidence_quote` (str), `grounded` (bool, set by code), `owner_verified` (bool, set by code), `owner_cleared` (bool, set by code)
+- **ActionItem**: `task` (str), `owner` (str | None), `deadline_text` (str | None), `priority` (Literal `"high" | "medium" | "low" | "not_stated"`), `evidence_quote` (str), `grounded` (bool, set by code), `owner_verified` (bool, set by code), `owner_cleared` (bool, set by code), `user_edited` (bool, default False)
 - **Decision**: `text` (str), `evidence_quote` (str), `grounded` (bool, set by code)
 - **GroundingStats**: `decisions_grounded`, `decisions_ungrounded`, `action_items_grounded`, `action_items_ungrounded`, `owners_verified`, `owners_cleared`
 - **MeetingAnalysis**: `title` (str | None), `summary` (str), `key_points` (list[str]), `decisions` (list[Decision]), `action_items` (list[ActionItem]), `open_questions` (list[str]), `next_meeting` (str | None), `grounding_stats` (GroundingStats)
@@ -107,6 +118,7 @@ Linear, modular pipeline orchestrated by a single service layer and presented th
 - **Windows Smart App Control**: Enabled (`VerifiedAndReputablePolicyState=1`); blocks unsigned `av` binaries, so local `faster-whisper` is excluded (D-005).
 - **Privacy / External API Limitation**: Both meeting audio files and transcripts are sent to Google's Gemini API over HTTPS for transcription and summarization (requires internet access, API key, and implies cloud data transmission rather than offline-only processing).
 - **Audio Size Limit (Phase 2)**: `GeminiAudioTranscriber` passes audio inline (`types.Part.from_bytes`) and enforces a 15 MB raw file size cap (to remain safely under the 20 MB inline Gemini request limit after base64 overhead). Larger files or multi-part audio chunking / Files API uploads are not supported yet and are rejected with a clear error message.
+- **PDF Font / Script Limitation (Phase 5)**: `src/exporter.py` loads `C:\Windows\Fonts\arial.ttf` when present (or falls back to core `Helvetica` with Latin-1 character replacement if unavailable). Standard Windows `arial.ttf` lacks Hindi/Devanagari and complex-script glyphs, so Devanagari/non-Latin scripts may not render in exported PDFs (non-BMP characters are replaced with `?`, and export never crashes).
 - **No Secrets**: `.env` must remain local and gitignored; `.env.example` provides placeholders only.
 - **No Unverified Claims**: Every library API, Gemini model ID, and test metric must be verified by running commands or inspecting installed packages.
 

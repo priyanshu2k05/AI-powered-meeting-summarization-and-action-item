@@ -14,9 +14,18 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from src.config import Settings, get_settings
+from src.exporter import to_json, to_markdown, to_pdf_bytes
 from src.pipeline import MeetingPipeline, PipelineError, sanitize_filename
 from src.schemas import MeetingAnalysis, Transcript
-from src.storage import MeetingRecord, StorageError, delete_meeting, get_meeting, list_meetings
+from src.storage import (
+    MeetingRecord,
+    StorageError,
+    apply_action_item_edits,
+    delete_meeting,
+    get_meeting,
+    list_meetings,
+    update_analysis,
+)
 from src.transcriber import (
     SUPPORTED_AUDIO_MIME_TYPES,
     PlainTextTranscriber,
@@ -140,7 +149,7 @@ def _escape_md_cell(value: str) -> str:
     return value.replace("\\", "\\\\").replace("|", "\\|").replace("\r", " ").replace("\n", " ").strip()
 
 
-def _render_analysis_results(record: MeetingRecord) -> None:
+def _render_analysis_results(record: MeetingRecord, settings: Settings) -> None:
     analysis: MeetingAnalysis = record.analysis
     transcript: Transcript = record.transcript
 
@@ -149,6 +158,33 @@ def _render_analysis_results(record: MeetingRecord) -> None:
         f"Saved: {_format_iso_short(record.created_at)} · "
         f"Source: {record.source_name} ({record.source_type})"
     )
+
+    safe_stem = sanitize_filename(record.title).replace(" ", "_") or f"meeting_{record.id}"
+    dl_col1, dl_col2, dl_col3 = st.columns(3)
+    with dl_col1:
+        st.download_button(
+            "Download Markdown (.md)",
+            data=to_markdown(record).encode("utf-8"),
+            file_name=f"{safe_stem}.md",
+            mime="text/markdown",
+            key=f"dl_md_{record.id}",
+        )
+    with dl_col2:
+        st.download_button(
+            "Download PDF (.pdf)",
+            data=to_pdf_bytes(record),
+            file_name=f"{safe_stem}.pdf",
+            mime="application/pdf",
+            key=f"dl_pdf_{record.id}",
+        )
+    with dl_col3:
+        st.download_button(
+            "Download JSON (.json)",
+            data=to_json(record).encode("utf-8"),
+            file_name=f"{safe_stem}.json",
+            mime="application/json",
+            key=f"dl_json_{record.id}",
+        )
 
     tab_summary, tab_decisions, tab_actions, tab_transcript = st.tabs(
         ["Summary", "Decisions", "Action items", "Transcript"]
@@ -185,7 +221,7 @@ def _render_analysis_results(record: MeetingRecord) -> None:
         else:
             for idx, dec in enumerate(analysis.decisions, start=1):
                 if not dec.grounded:
-                    st.warning(f"Decision {idx}: quote could not be verified verbatim in transcript.")
+                    st.warning(f"Decision {idx}: quote could not be verified verbatim in transcript (needs verification).")
                 st.markdown(f"**{idx}. {dec.text}**")
                 st.caption(f"Evidence: \"{dec.evidence_quote}\"")
 
@@ -198,12 +234,14 @@ def _render_analysis_results(record: MeetingRecord) -> None:
                 "| :--- | :--- | :--- | :--- | :--- | :--- | :--- |",
             ]
             for idx, item in enumerate(analysis.action_items, start=1):
-                warnings: list[str] = []
+                statuses: list[str] = []
                 if not item.grounded:
-                    warnings.append("⚠️ Ungrounded quote")
+                    statuses.append("⚠️ Ungrounded (needs verification)")
                 if item.owner_cleared:
-                    warnings.append("⚠️ Owner cleared")
-                status_text = "; ".join(warnings) if warnings else "Verified"
+                    statuses.append("⚠️ Owner cleared (needs verification)")
+                if item.user_edited:
+                    statuses.append("edited by you")
+                status_text = "; ".join(statuses) if statuses else "Verified"
                 owner_text = item.owner if item.owner else "Unassigned"
                 deadline_text = item.deadline_text if item.deadline_text else "Not stated"
                 table_lines.append(
@@ -230,7 +268,115 @@ def _render_analysis_results(record: MeetingRecord) -> None:
                         reasons.append("evidence quote not found verbatim")
                     if item.owner_cleared:
                         reasons.append("suggested owner was not found in transcript and was cleared")
-                    st.warning(f"Action item {idx} ({item.task}): {', '.join(reasons)}.")
+                    st.warning(f"Action item {idx} ({item.task}): {', '.join(reasons)} — needs verification.")
+
+        st.divider()
+        st.markdown("#### Edit Action Items")
+        priority_options = ["high", "medium", "low", "not_stated"]
+        with st.form(key=f"edit_actions_form_{record.id}"):
+            edited_rows: list[dict[str, object]] = []
+            for idx, item in enumerate(analysis.action_items):
+                label_badges: list[str] = []
+                if item.user_edited:
+                    label_badges.append("edited by you")
+                if not item.grounded or item.owner_cleared:
+                    label_badges.append("needs verification")
+                badge_suffix = f" ({', '.join(label_badges)})" if label_badges else ""
+                st.markdown(f"**Item {idx + 1}**{badge_suffix}")
+                c1, c2, c3, c4, c5 = st.columns([3, 2, 2, 1.5, 1])
+                with c1:
+                    t_val = st.text_input(
+                        "Task",
+                        value=item.task,
+                        key=f"edit_task_{record.id}_{idx}",
+                    )
+                with c2:
+                    o_val = st.text_input(
+                        "Owner",
+                        value=item.owner or "",
+                        placeholder="Unassigned",
+                        key=f"edit_owner_{record.id}_{idx}",
+                    )
+                with c3:
+                    d_val = st.text_input(
+                        "Deadline",
+                        value=item.deadline_text or "",
+                        placeholder="Not stated",
+                        key=f"edit_deadline_{record.id}_{idx}",
+                    )
+                with c4:
+                    p_idx = priority_options.index(item.priority) if item.priority in priority_options else 3
+                    p_val = st.selectbox(
+                        "Priority",
+                        options=priority_options,
+                        index=p_idx,
+                        key=f"edit_priority_{record.id}_{idx}",
+                    )
+                with c5:
+                    del_val = st.checkbox(
+                        "Delete",
+                        value=False,
+                        key=f"edit_del_{record.id}_{idx}",
+                    )
+                edited_rows.append(
+                    {
+                        "task": t_val,
+                        "owner": o_val,
+                        "deadline_text": d_val,
+                        "priority": p_val,
+                        "delete": del_val,
+                    }
+                )
+
+            st.markdown("**Add New Action Item**")
+            n1, n2, n3, n4 = st.columns([3, 2, 2, 1.5])
+            with n1:
+                new_task = st.text_input(
+                    "New task",
+                    value="",
+                    placeholder="Enter new action item task...",
+                    key=f"new_task_{record.id}",
+                )
+            with n2:
+                new_owner = st.text_input(
+                    "New owner",
+                    value="",
+                    placeholder="Unassigned",
+                    key=f"new_owner_{record.id}",
+                )
+            with n3:
+                new_deadline = st.text_input(
+                    "New deadline",
+                    value="",
+                    placeholder="Not stated",
+                    key=f"new_deadline_{record.id}",
+                )
+            with n4:
+                new_priority = st.selectbox(
+                    "New priority",
+                    options=priority_options,
+                    index=3,
+                    key=f"new_priority_{record.id}",
+                )
+
+            submitted = st.form_submit_button("Save Action Items", type="primary")
+            if submitted:
+                try:
+                    updated_analysis = apply_action_item_edits(
+                        analysis,
+                        edited_rows,
+                        new_item={
+                            "task": new_task,
+                            "owner": new_owner,
+                            "deadline_text": new_deadline,
+                            "priority": new_priority,
+                        },
+                    )
+                    update_analysis(record.id, updated_analysis, db_path=settings.db_path)
+                    st.session_state["last_error"] = None
+                    st.rerun()
+                except StorageError as exc:
+                    st.error(str(exc))
 
     with tab_transcript:
         _render_transcript_view(transcript)
@@ -389,7 +535,7 @@ def main() -> None:
         st.divider()
         try:
             record = get_meeting(selected_id, db_path=settings.db_path)
-            _render_analysis_results(record)
+            _render_analysis_results(record, settings)
         except StorageError as exc:
             st.error(str(exc))
 

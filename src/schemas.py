@@ -208,6 +208,7 @@ class ActionItem(BaseModel):
     grounded: bool
     owner_verified: bool
     owner_cleared: bool = False
+    user_edited: bool = False
 
 
 class Decision(BaseModel):

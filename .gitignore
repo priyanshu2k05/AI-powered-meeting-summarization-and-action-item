@@ -24,6 +24,7 @@ data/*.json
 data/*.txt
 data/transcripts/
 data/analyses/
+data/eval_runs/
 data/uploads/
 
 # Uploaded / temporary media files

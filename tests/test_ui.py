@@ -122,3 +122,13 @@ def test_ui_pasted_text_run_with_mocked_pipeline_displays_results(
     assert any("evidence quote not found verbatim" in w.value for w in at.warning)
     assert any("cleared" in w.value for w in at.warning)
     assert any("Mocked UI Sync" in b.label for b in at.sidebar.button)
+
+    # Phase 5: verify download buttons exist (at.get("download_button")) and action-item edit persists
+    dl_btns = at.get("download_button")
+    assert len(dl_btns) == 3
+
+    # Widgets inside st.form are staged and submitted together on form submit.
+    at.text_input(key="edit_task_1_0").set_value("Email client ASAP")
+    at.button(key="FormSubmitter:edit_actions_form_1-Save Action Items").click().run()
+    assert not at.exception
+    assert any("Email client ASAP" in m.value and "edited by you" in m.value for m in at.markdown)

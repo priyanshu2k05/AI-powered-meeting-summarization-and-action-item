@@ -6,7 +6,7 @@
 - [x] **Phase 2: Transcription** — Transcriber interface, Gemini audio transcription, text/subtitle parsing (.txt, .vtt, .srt), tests
 - [x] **Phase 3: LLM Intelligence** — Prompt, Pydantic schemas, chunking, validation/retry, non-hallucination, tests
 - [x] **Phase 4: Integration** — Streamlit UI pipeline, SQLite history, error handling, tests
-- [ ] **Phase 5: Export and Quality** — Markdown/PDF export, editable action items, 3–5 sample evaluation, pytest
+- [x] **Phase 5: Export and Quality** — Markdown/PDF export, editable action items, 3–5 sample evaluation, pytest
 - [ ] **Phase 6: Final Delivery** — README, Mermaid diagram, demo script, requirements check, cleanup, limitations
 
 ---
@@ -74,7 +74,7 @@
 - **What works**:
   - `GeminiAudioTranscriber` and `MeetingSummarizer` both catch/retry `httpx2.TransportError` / `httpcore2.NetworkError` / `TimeoutException` with clear `"Could not reach the Gemini API. Check your internet connection."` message.
   - Raw LLM schemas (`RawMeetingAnalysis`, `RawActionItem`, `RawDecision`, `RawSummarySynthesis`) exclude code-set flags (`grounded`, `owner_verified`); `src/prompts.py` isolates system instructions, data delimiters, and validation feedback templates.
-  - `src/summarizer.py` handles structured JSON output, schema validation retries (up to 3), 429/5xx backoff, deterministic quote grounding (`difflib >= 0.9` sliding window, preserving ungrounded items with `grounded=False`), deterministic owner verification (`owner=None` if not in transcript), grounding stats, and segment-aligned chunking (`CHUNK_CHAR_LIMIT=24000`) + single merge-summary call.
+  - `src/summarizer.py` handles structured JSON output, schema validation retries (up to 3), 429/5xx backoff, deterministic quote grounding (`difflib >= 0.9` sliding window, preserving ungrounded items with `grounded=False`), deterministic owner verification (`owner=None` if not in transcript), grounding stats, and segment-aligned chunking (`CHUNK_CHAR_LIMIT=24000` initially in Phase 3; raised to `400000` in Phase 4 per D-009) + single merge-summary call.
   - `scripts/summarize_cli.py` prints formatted tables with grounding/owner flags and saves JSON to gitignored `data/analyses/`.
   - Offline `pytest -v -m "not integration"` passed: `28 passed, 2 deselected in 1.10s`.
   - Live ground-truth integration test (`test_ground_truth_sample_meeting_integration`) ran ONCE and passed (`1 passed, 10 deselected in 3.05s`) with all 6 ground-truth checks PASS.
@@ -103,8 +103,24 @@
 - **Exact NEXT STEP**: Await user approval, then start Phase 5 (Export & Quality: Markdown/PDF export in `src/exporter.py`, UI action-item editing saved to SQLite, evaluation on 3–5 sample meetings, and full `pytest` run).
 
 ### Phase 5: Export and Quality
-- **Status**: NOT STARTED
-- **Exact NEXT STEP**: Implement Markdown/PDF export, UI action-item editing, and 3–5 meeting evaluation after Phase 4.
+- **Status**: COMPLETE
+- **Files created/changed**:
+  - `DECISIONS.md`, `CONTEXT.md`, `PROGRESS.md`, `.gitignore`
+  - `src/prompts.py`, `src/schemas.py`, `src/storage.py`, `src/exporter.py`, `src/evaluator.py`, `app/main.py`
+  - `eval/README.md`, `eval/cases/*`, `eval/ground_truth/*` (frozen in commit `b7c436a`)
+  - `scripts/run_eval.py`, `docs/EVALUATION.md`
+  - `tests/test_exporter.py`, `tests/test_eval.py`, `tests/test_storage.py`, `tests/test_ui.py`
+- **What works**:
+  - Task 0 (`D-011`): Investigated Phase 4 decision-count variance (transcript diff identical wording; LLM non-determinism), updated `src/prompts.py` rule 6 generically, and verified 3/3 post-fix ground-truth runs PASS (2 decisions, 3 action items).
+  - Task 1 (`D-012`): `src/exporter.py` exports Markdown, PDF (`fpdf2` with Windows Arial TTF or safe Latin-1 fallback), and JSON via UI `st.download_button` without API calls.
+  - Task 2: Action items editable/addable/deletable via `st.form` in `app/main.py` with `user_edited=True` tracking, `grounded` & `evidence_quote` preserved, and SQLite `update_analysis` persistence.
+  - Task 3: 5 synthetic cases frozen (`b7c436a`); live `scripts/run_eval.py` scored Action P=100.0% (11/11), Action R=100.0% (11/11), Decision P=100.0% (5/5), Decision R=100.0% (5/5), Deadline Acc=63.6% (7/11), Hallucinated Owners=0, Grounded=100.0% (16/16) in `docs/EVALUATION.md`.
+  - Task 4: Offline non-UI suite `48 passed, 2 deselected` + UI `AppTest` `2 passed` (`50` offline tests passing).
+  - Task 5: Docs hygiene pass updated stale `CHUNK_CHAR_LIMIT` reference in Phase 3 notes and updated `CONTEXT.md` architecture/layout/schemas/PDF font limitations.
+- **What is broken / missing**:
+  - PDF export with standard Windows `arial.ttf` lacks Hindi/Devanagari glyphs (renders cleanly without crashing, documented in `CONTEXT.md`).
+  - Browser download file save cannot be exercised directly in `AppTest` (download buttons verified present; `to_markdown`, `to_pdf_bytes`, `to_json` verified via unit tests).
+- **Exact NEXT STEP**: Await user approval, then start Phase 6 (Final Delivery: `README.md`, Mermaid architecture diagram, demo script, requirements check, cleanup, limitations & future work).
 
 ### Phase 6: Final Delivery
 - **Status**: NOT STARTED
