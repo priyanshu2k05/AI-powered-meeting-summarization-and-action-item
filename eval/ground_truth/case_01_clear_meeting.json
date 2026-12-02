@@ -1,0 +1,24 @@
+{
+  "decisions": [
+    "Freeze the API schema on October 15",
+    "Approve security audit vendor AcmeSec at 2,500 dollars"
+  ],
+  "action_items": [
+    {
+      "task": "Update the deployment checklist",
+      "owner": "Neha",
+      "deadline_text": "Tuesday"
+    },
+    {
+      "task": "Write the database migration script",
+      "owner": "Vikram",
+      "deadline_text": "Thursday afternoon"
+    },
+    {
+      "task": "Notify the beta testers about downtime",
+      "owner": null,
+      "deadline_text": null
+    }
+  ],
+  "next_meeting": "Monday at 9 AM"
+}

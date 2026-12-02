@@ -1,0 +1,23 @@
+{
+  "decisions": [
+    "Mobile app release on 20th November"
+  ],
+  "action_items": [
+    {
+      "task": "Fix checkout UI bugs",
+      "owner": "Pooja",
+      "deadline_text": "tomorrow evening"
+    },
+    {
+      "task": "Check payment gateway logs",
+      "owner": "Ritesh",
+      "deadline_text": "tonight"
+    },
+    {
+      "task": "Create onboarding email template",
+      "owner": null,
+      "deadline_text": null
+    }
+  ],
+  "next_meeting": "Friday at 10 AM"
+}

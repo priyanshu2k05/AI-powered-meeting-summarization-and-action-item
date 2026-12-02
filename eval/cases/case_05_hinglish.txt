@@ -1,0 +1,6 @@
+Amit: Chalo team, quick sprint sync start karte hain.
+Amit: Humne decide kiya hai ki mobile app release 20th November ko hoga.
+Pooja: Theek hai, main checkout UI bugs kal shaam tak fix kar dungi.
+Ritesh: Aur main payment gateway logs aaj raat tak check kar lunga.
+Amit: Ek onboarding email template bhi banana hai, par abhi owner decide nahi hua hai.
+Amit: Agli meeting Friday subah 10 baje hogi.

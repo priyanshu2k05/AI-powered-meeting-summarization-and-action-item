@@ -1,0 +1,7 @@
+Good morning everyone. Let's review our Q4 release plan.
+First, we have decided to freeze the API schema on October 15.
+Also, the security audit vendor AcmeSec is approved at 2,500 dollars.
+Neha, please update the deployment checklist by Tuesday.
+Vikram, write the database migration script by Thursday afternoon.
+Someone also needs to notify the beta testers about downtime, though we have not assigned an owner yet.
+Our next sync is scheduled for Monday at 9 AM.

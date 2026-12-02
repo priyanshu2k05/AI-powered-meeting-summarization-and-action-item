@@ -1,0 +1,23 @@
+{
+  "decisions": [
+    "Switch caching to Redis starting next sprint"
+  ],
+  "action_items": [
+    {
+      "task": "Benchmark Redis memory usage",
+      "owner": "Karan",
+      "deadline_text": "Friday"
+    },
+    {
+      "task": "Update the Docker Compose file",
+      "owner": "Meera",
+      "deadline_text": "Wednesday morning"
+    },
+    {
+      "task": "Send the staging credentials to QA",
+      "owner": "Ananya",
+      "deadline_text": "today"
+    }
+  ],
+  "next_meeting": "next Thursday at 11 AM"
+}

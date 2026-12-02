@@ -1,0 +1,5 @@
+Meera: Thanks for joining the backend standup. We decided to switch caching to Redis starting next sprint.
+Karan: Sounds good. I'll benchmark Redis memory usage by Friday.
+Meera: Great, and I'll update the Docker Compose file by Wednesday morning.
+Ananya: I'll send the staging credentials to QA today.
+Meera: Perfect. Let's meet again next Thursday at 11 AM.

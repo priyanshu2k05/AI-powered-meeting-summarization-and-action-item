@@ -1,0 +1,18 @@
+{
+  "decisions": [
+    "Extend weekend chat hours until 8 PM"
+  ],
+  "action_items": [
+    {
+      "task": "Publish the updated support schedule",
+      "owner": "Sneha",
+      "deadline_text": "Monday"
+    },
+    {
+      "task": "Review the escalation runbook",
+      "owner": "Arjun",
+      "deadline_text": "Friday"
+    }
+  ],
+  "next_meeting": null
+}
