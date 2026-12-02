@@ -1,0 +1,11 @@
+1
+00:00:00,500 --> 00:00:03,200
+Alice: Synthetic SRT test start — naïve café check.
+
+2
+00:00:04,000 --> 00:00:07,500
+<i>Bob: Follow up with the design team by Tuesday.</i>
+
+3
+00:00:08,100 --> 00:00:10,000
+Unattributed closing note.

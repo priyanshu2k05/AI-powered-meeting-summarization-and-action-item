@@ -3,7 +3,7 @@
 ## Phase Checklist
 - [x] **Phase 0: Bootstrap** — Memory files, folder structure, final plan, git init
 - [x] **Phase 1: Skeleton** — venv, requirements, .env.example, .gitignore, config, logging, Streamlit hello world
-- [ ] **Phase 2: Transcription** — Transcriber interface, Gemini audio transcription, text/subtitle parsing (.txt, .vtt, .srt), tests
+- [x] **Phase 2: Transcription** — Transcriber interface, Gemini audio transcription, text/subtitle parsing (.txt, .vtt, .srt), tests
 - [ ] **Phase 3: LLM Intelligence** — Prompt, Pydantic schemas, chunking, validation/retry, non-hallucination, tests
 - [ ] **Phase 4: Integration** — Streamlit UI pipeline, SQLite history, error handling, tests
 - [ ] **Phase 5: Export and Quality** — Markdown/PDF export, editable action items, 3–5 sample evaluation, pytest
@@ -49,8 +49,20 @@
 - **Exact NEXT STEP**: Await user approval, then start Phase 2 (`src/schemas.py` transcript models, `src/transcriber.py` `Transcriber` interface + Gemini audio & `.txt`/`.vtt`/`.srt`/pasted-text parsing, and `pytest` tests).
 
 ### Phase 2: Transcription
-- **Status**: NOT STARTED
-- **Exact NEXT STEP**: Implement `Transcriber` interface + Gemini audio transcription and text/subtitle parsing (`.txt`, `.vtt`, `.srt`) after Phase 1.
+- **Status**: COMPLETE
+- **Files created/changed**:
+  - `DECISIONS.md`, `CONTEXT.md`, `PROGRESS.md`, `.gitignore`, `pytest.ini`
+  - `src/schemas.py`, `src/transcriber.py`, `scripts/transcribe_cli.py`
+  - `tests/test_transcriber.py`, `tests/fixtures/*`
+- **What works**:
+  - `src/schemas.py`: `TranscriptSegment` and `Transcript` (with `full_text` property and non-empty text/time-order validation).
+  - `src/transcriber.py`: Abstract `Transcriber`, offline `PlainTextTranscriber` (pasted + `.txt`), `VttTranscriber`, `SrtTranscriber` (UTF-8 & UTF-8-BOM, cue/header stripping, timestamps & speaker labels without invention, malformed timestamp safety), `GeminiAudioTranscriber` (explicit MIME map, 15 MB inline limit, timeout in ms, backoff retry on 429/5xx, empty/blocked checks), and `get_transcriber` factory.
+  - `scripts/transcribe_cli.py`: CLI verified live once on `samples/sample_meeting.ext.mpeg` (`source_type=audio`, `segments=4`, `elapsed=4.32s`, saved JSON to gitignored `data/transcripts/sample_meeting.ext_transcript.json`).
+  - Offline `pytest -v -m "not integration"` passed: `16 passed, 1 deselected in 0.93s`.
+- **What is broken / missing**:
+  - Audio transcription accuracy vs spoken audio is NOT VERIFIED (user to compare transcript against `samples/sample_meeting.ext.mpeg`).
+  - Audio files larger than 15 MB inline cap are rejected (no chunking or Files API upload in Phase 2).
+- **Exact NEXT STEP**: Await user approval, then start Phase 3 (LLM intelligence: `src/schemas.py` extraction models, `src/summarizer.py` prompt, chunking, Pydantic JSON validation + retry, non-hallucination for missing owners/deadlines, and tests).
 
 ### Phase 3: LLM Intelligence
 - **Status**: NOT STARTED

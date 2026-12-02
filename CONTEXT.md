@@ -56,26 +56,31 @@ Linear, modular pipeline orchestrated by a single service layer and presented th
 ├── PLAN.md             # Full 7-phase plan (Phase 0..6) with acceptance criteria
 ├── README.md           # Project documentation (stub until Phase 6)
 ├── GEMINI.md           # Workspace agent rules pointing to memory files
+├── pytest.ini          # Pytest configuration and integration marker registration
 ├── app/
 │   └── main.py         # Streamlit UI entrypoint (hello-world skeleton in Phase 1)
 ├── scripts/
-│   └── check_api.py    # Gemini API model discovery and tiny text smoke test
+│   ├── check_api.py    # Gemini API model discovery and tiny text smoke test
+│   └── transcribe_cli.py # CLI tool to transcribe audio/text files and save JSON to data/
 ├── src/
 │   ├── __init__.py
 │   ├── config.py       # .env loader, Settings dataclass, API key validation
 │   ├── logger.py       # Stdlib logging setup (Streamlit rerun-safe)
-│   ├── schemas.py      # Pydantic data models (Phase 2/3)
-│   ├── transcriber.py  # Transcriber interface + Gemini audio & text/subtitle parsers (Phase 2)
+│   ├── schemas.py      # Pydantic data models (TranscriptSegment, Transcript; Phase 3 extractions)
+│   ├── transcriber.py  # Transcriber interface + Gemini audio & text/subtitle parsers
 │   ├── summarizer.py   # Prompting, chunking, Gemini JSON extraction + retry (Phase 3)
 │   ├── storage.py      # SQLite meeting persistence (Phase 4)
 │   └── exporter.py     # Markdown and PDF export (Phase 5)
-├── tests/              # pytest test suite
-├── data/               # Local SQLite database and transient uploads (gitignored)
+├── tests/
+│   ├── fixtures/       # Synthetic text/VTT/SRT fixtures for offline unit tests
+│   └── test_transcriber.py # Unit tests + @pytest.mark.integration audio test
+├── data/               # Local SQLite database, transcripts, and transient uploads (gitignored)
 └── samples/            # Sample transcripts/audio for tests & evaluation
 ```
 
 ## 5. Planned Data Schemas (Conceptual — finalized in Phase 3)
-- **TranscriptSegment**: `start_time` (float, seconds), `end_time` (float, seconds), `text` (str)
+- **TranscriptSegment**: `start` (float | None, seconds), `end` (float | None, seconds), `speaker` (str | None), `text` (non-empty str)
+- **Transcript**: `segments` (non-empty list of `TranscriptSegment`), `source_type` (`"audio" | "text" | "vtt" | "srt" | "pasted"`), `source_name` (str), `full_text` (property)
 - **ActionItem**: `task` (str), `owner` (str, default `"Unassigned"` if omitted), `deadline` (str, default `"Not specified"` if omitted), `priority` (Literal `"High" | "Medium" | "Low"`, default `"Medium"` if omitted or inferred clearly—exact rule finalized in Phase 3)
 - **MeetingExtraction**: `summary` (str), `key_decisions` (list[str]), `action_items` (list[ActionItem])
 - **MeetingRecord (SQLite)**: `id`, `title`, `created_at`, `source_type` (`"audio"` | `"text"`), `source_name`, `transcript_text`, `transcript_segments_json`, `summary`, `decisions_json`, `action_items_json`, `llm_model`, `transcribe_model`
@@ -91,6 +96,7 @@ Linear, modular pipeline orchestrated by a single service layer and presented th
 - **Python Version**: `Python 3.14.7` (`C:\Python314\python.exe`).
 - **Windows Smart App Control**: Enabled (`VerifiedAndReputablePolicyState=1`); blocks unsigned `av` binaries, so local `faster-whisper` is excluded (D-005).
 - **Privacy / External API Limitation**: Both meeting audio files and transcripts are sent to Google's Gemini API over HTTPS for transcription and summarization (requires internet access, API key, and implies cloud data transmission rather than offline-only processing).
+- **Audio Size Limit (Phase 2)**: `GeminiAudioTranscriber` passes audio inline (`types.Part.from_bytes`) and enforces a 15 MB raw file size cap (to remain safely under the 20 MB inline Gemini request limit after base64 overhead). Larger files or multi-part audio chunking / Files API uploads are not supported yet and are rejected with a clear error message.
 - **No Secrets**: `.env` must remain local and gitignored; `.env.example` provides placeholders only.
 - **No Unverified Claims**: Every library API, Gemini model ID, and test metric must be verified by running commands or inspecting installed packages.
 

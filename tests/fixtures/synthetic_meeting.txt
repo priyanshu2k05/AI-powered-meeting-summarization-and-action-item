@@ -1,0 +1,4 @@
+Alice: Welcome everyone to the synthetic sprint check-in.
+Bob: Thanks Alice. I finished the database schema yesterday.
+Let's review the deployment timeline next.
+Dr. Patel: Please share the checklist by Friday.

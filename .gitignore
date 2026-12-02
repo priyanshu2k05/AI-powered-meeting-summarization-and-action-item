@@ -20,6 +20,9 @@ htmlcov/
 data/*.db
 data/*.sqlite
 data/*.sqlite3
+data/*.json
+data/*.txt
+data/transcripts/
 data/uploads/
 
 # Uploaded / temporary media files
