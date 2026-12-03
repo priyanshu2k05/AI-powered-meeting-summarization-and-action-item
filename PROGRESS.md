@@ -163,3 +163,20 @@
 - **Windows Smart App Control:** Blocks unsigned `av` (`faster-whisper` dropped per D-005) and `pandas._libs._cyutility` (UI uses escaped Markdown tables per D-010).
 - **PDF Devanagari/complex scripts:** Standard Windows `arial.ttf` lacks Devanagari glyphs; PDFs never crash, and non-Latin-1/astral characters degrade safely.
 - **LLM non-determinism:** Even at `temperature=0.1`, outputs can occasionally vary across runs (mitigated by rule 6 and UI editing, not eliminated).
+
+## React Migration
+
+### Phase Checklist
+- [x] Phase R0: Feasibility, plan and design
+- [ ] Phase R1: FastAPI backend API (`server/`)
+- [ ] Phase R2: React scaffold, theme & layout shell (`frontend/`)
+- [ ] Phase R3: Meeting list, ingest workflow & job polling
+- [ ] Phase R4: Analysis detail, inline action-item editing & exports
+- [ ] Phase R5: End-to-end verification, polish & docs
+
+### Phase R0 — Feasibility, Plan & Design (2026-12-03)
+- Created `feature/react-ui` branch off `master` (`ae085a9`, `v1.0`).
+- Verified Node `v24.19.0`, `npm.cmd` `11.17.0`, and ran a scratch Vite `8.4.1` + React `19` + TypeScript `7.0.2` spike (`npm.cmd run build` + dev server HTTP 200 probe) with zero Windows Smart App Control blocks.
+- Verified `@fontsource/ibm-plex-sans` (`5.3.0`) and `@fontsource/bitter` (`5.3.0`) exist on npm, and installed `fastapi` (`0.165.0`) + `httpx` (`0.29.0`) alongside `uvicorn` (`0.55.0`) and `python-multipart` (`0.0.34`) in `.venv`.
+- Wrote `docs/UI_DESIGN.md` (two-pass design + critique, 6-color palette, type scale, desktop/mobile wireframes, accessibility floor) and `docs/API.md` (9 endpoints, job registry/409 lock, streaming 15 MB cap, `127.0.0.1` binding).
+- Updated `DECISIONS.md` (`D-014`), `CONTEXT.md`, and `PROGRESS.md`; verified all 50 existing offline tests pass after dependency install.
