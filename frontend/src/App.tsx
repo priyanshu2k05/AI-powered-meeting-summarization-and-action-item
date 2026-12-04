@@ -9,13 +9,15 @@ import {
   getJobStatus,
   getMeetingDetail,
   listMeetings,
+  replaceActionItems,
 } from "./api/client";
 import { AppShell } from "./components/AppShell";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { HistoryRail } from "./components/HistoryRail";
 import { IntakeSheet, type IntakeSubmission } from "./components/IntakeSheet";
-import { MeetingPreviewShell } from "./components/MeetingPreviewShell";
+import { MeetingWorkspace } from "./components/MeetingWorkspace";
 import type {
+  ActionItemEditInput,
   HealthResponse,
   JobStatusResponse,
   MeetingDetailResponse,
@@ -222,6 +224,21 @@ export function App() {
     }
   };
 
+  const handleReplaceActionItems = async (nextItems: ActionItemEditInput[]) => {
+    if (!selectedMeeting) {
+      return;
+    }
+    const updated = await replaceActionItems(selectedMeeting.id, nextItems);
+    setSelectedMeeting(updated);
+    setMeetings((prev) =>
+      prev.map((row) =>
+        row.id === updated.id
+          ? { ...row, updated_at: updated.updated_at, title: updated.title }
+          : row
+      )
+    );
+  };
+
   let mainContent;
   if (selectedMeetingId === null) {
     mainContent = (
@@ -255,7 +272,12 @@ export function App() {
       </div>
     );
   } else if (selectedMeeting) {
-    mainContent = <MeetingPreviewShell meeting={selectedMeeting} />;
+    mainContent = (
+      <MeetingWorkspace
+        meeting={selectedMeeting}
+        onReplaceActionItems={handleReplaceActionItems}
+      />
+    );
   }
 
   return (

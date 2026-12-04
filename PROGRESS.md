@@ -171,7 +171,7 @@
 - [x] Phase R1: FastAPI backend API (`server/`)
 - [x] Phase R2: React scaffold, theme & layout shell (`frontend/`)
 - [x] Phase R3: Meeting list, ingest workflow & job polling
-- [ ] Phase R4: Analysis detail, inline action-item editing & exports
+- [x] Phase R4: Analysis detail, inline action-item editing & exports
 - [ ] Phase R5: End-to-end verification, polish & docs
 
 ### Phase R0 — Feasibility, Plan & Design (2026-12-03)
@@ -198,3 +198,10 @@
 - Created `IntakeSheet.tsx` (+ CSS) with 3-mode `role="tablist"` (`Upload audio`, `Upload transcript`, `Paste text`), browser-side extension/empty/15 MB audio validation (`src/utils/validation.ts`), local `.txt`/`.vtt`/`.srt` file preview, missing-key/offline submit disablement, plain-language privacy notice, and abort-safe `600ms` polling stage tracker (`Transcribing -> Analyzing -> Saving`).
 - Created `MeetingPreviewShell.tsx` to display loaded `MeetingDetailResponse` (summary, overview counts, timestamped transcript) on selection or job completion prior to Phase R4's full interactive workspace.
 - Verified: `npm.cmd run build` (`tsc --noEmit && vite build` in `415ms`), `node --test tests/validation.test.ts` (`4 pass`), core offline pytest (`48 passed, 2 deselected`), FastAPI backend pytest (`7 passed`), and live Uvicorn HTTP `200` on `/` & `/api/meetings`; live Chrome visual & interactive verification remains NOT RUN (awaiting Chrome remote debugging or Phase R5 check).
+
+### Phase R4 — Analysis Detail, Inline Editing & Exports (2026-12-04)
+- Created `MeetingWorkspace.tsx` (+ CSS), `ActionItemsSection.tsx` (+ CSS), `TranscriptPane.tsx` (+ CSS), `StatusBadge.tsx`, `src/utils/evidence.ts`, and `tests/evidence.test.ts`; removed superseded `MeetingPreviewShell.tsx`.
+- Implemented Summary, Key Points, Open Questions, Next Meeting, Decisions with `"Quote found in the transcript"` / `"Check this one"` SVG+text badges, and Markdown / PDF / JSON export links (`/api/meetings/{id}/export`).
+- Implemented the Evidence Trail: clicking `"Show in transcript"` highlights exact `[start, end)` `evidence_span` characters safely via React `<mark>` nodes (smooth scroll honoring `prefers-reduced-motion`), shows `"Couldn't locate the quote"` when `evidence_span` is `null`, and switches mobile `< 960px` view to Transcript with `"Back to item"` focus return.
+- Implemented Action Items filters (`All | Unassigned | Needs checking`), inline edit form (`task`, `owner`, `deadline_text`, `priority`), `+ Add action item`, immediate `PUT /api/meetings/{id}/action-items` persistence, rollback on error, and Undo restore banner on removal.
+- Verified: `npm.cmd run build` (`tsc --noEmit && vite build` in `443ms`), `node --test tests/validation.test.ts tests/evidence.test.ts` (`6 pass`), core offline pytest (`48 passed, 2 deselected`), and FastAPI backend pytest (`7 passed`); live browser visual & interaction check awaits Chrome remote debugging or Phase R5 E2E verification.
