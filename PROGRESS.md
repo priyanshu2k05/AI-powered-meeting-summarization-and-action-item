@@ -168,7 +168,7 @@
 
 ### Phase Checklist
 - [x] Phase R0: Feasibility, plan and design
-- [ ] Phase R1: FastAPI backend API (`server/`)
+- [x] Phase R1: FastAPI backend API (`server/`)
 - [ ] Phase R2: React scaffold, theme & layout shell (`frontend/`)
 - [ ] Phase R3: Meeting list, ingest workflow & job polling
 - [ ] Phase R4: Analysis detail, inline action-item editing & exports
@@ -180,3 +180,9 @@
 - Verified `@fontsource/ibm-plex-sans` (`5.3.0`) and `@fontsource/bitter` (`5.3.0`) exist on npm, and installed `fastapi` (`0.165.0`) + `httpx` (`0.29.0`) alongside `uvicorn` (`0.55.0`) and `python-multipart` (`0.0.34`) in `.venv`.
 - Wrote `docs/UI_DESIGN.md` (two-pass design + critique, 6-color palette, type scale, desktop/mobile wireframes, accessibility floor) and `docs/API.md` (9 endpoints, job registry/409 lock, streaming 15 MB cap, `127.0.0.1` binding).
 - Updated `DECISIONS.md` (`D-014`), `CONTEXT.md`, and `PROGRESS.md`; verified all 50 existing offline tests pass after dependency install.
+
+### Phase R1 — FastAPI Backend API (`server/`) (2026-12-04)
+- Created `server/__init__.py`, `server/errors.py`, `server/schemas.py`, `server/evidence.py`, `server/jobs.py`, `server/routes.py`, `server/app.py`, and updated pinned `requirements.txt` (`fastapi==0.165.0`, `httpx==0.29.0`, etc.).
+- Implemented all 9 `/api/*` endpoints from `docs/API.md`: `/api/health`, `/api/jobs/audio`, `/api/jobs/text` (JSON + multipart `.txt`/`.vtt`/`.srt`), `/api/jobs/{job_id}`, `/api/meetings`, `/api/meetings/{id}`, `DELETE /api/meetings/{id}`, `PUT /api/meetings/{id}/action-items`, and `/api/meetings/{id}/export?format=md|pdf|json`.
+- Verified security & integrity: single active job `409` lock + TTL expiry, chunked streaming 15 MB audio upload cap (413 without trusting `Content-Length`), guaranteed temp directory cleanup, `apply_action_item_edits` reuse (no client-forged `grounded` / `evidence_quote`), server-computed `evidence_span`, consistent `{ "code", "message" }` errors, Vite dev-only CORS, and `127.0.0.1` loopback binding.
+- Added `tests/test_api.py` (7/7 passed via `TestClient` outside sandbox); all 57 offline tests (`48` core + `7` API + `2` Streamlit UI) and headless Uvicorn `GET /api/health` (`200`) passed; `src/` and `app/` remain completely untouched.
