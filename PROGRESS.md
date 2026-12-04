@@ -169,7 +169,7 @@
 ### Phase Checklist
 - [x] Phase R0: Feasibility, plan and design
 - [x] Phase R1: FastAPI backend API (`server/`)
-- [ ] Phase R2: React scaffold, theme & layout shell (`frontend/`)
+- [x] Phase R2: React scaffold, theme & layout shell (`frontend/`)
 - [ ] Phase R3: Meeting list, ingest workflow & job polling
 - [ ] Phase R4: Analysis detail, inline action-item editing & exports
 - [ ] Phase R5: End-to-end verification, polish & docs
@@ -186,3 +186,9 @@
 - Implemented all 9 `/api/*` endpoints from `docs/API.md`: `/api/health`, `/api/jobs/audio`, `/api/jobs/text` (JSON + multipart `.txt`/`.vtt`/`.srt`), `/api/jobs/{job_id}`, `/api/meetings`, `/api/meetings/{id}`, `DELETE /api/meetings/{id}`, `PUT /api/meetings/{id}/action-items`, and `/api/meetings/{id}/export?format=md|pdf|json`.
 - Verified security & integrity: single active job `409` lock + TTL expiry, chunked streaming 15 MB audio upload cap (413 without trusting `Content-Length`), guaranteed temp directory cleanup, `apply_action_item_edits` reuse (no client-forged `grounded` / `evidence_quote`), server-computed `evidence_span`, consistent `{ "code", "message" }` errors, Vite dev-only CORS, and `127.0.0.1` loopback binding.
 - Added `tests/test_api.py` (7/7 passed via `TestClient` outside sandbox); all 57 offline tests (`48` core + `7` API + `2` Streamlit UI) and headless Uvicorn `GET /api/health` (`200`) passed; `src/` and `app/` remain completely untouched.
+
+### Phase R2 — React Scaffold, Theme & Layout Shell (`frontend/`) (2026-12-04)
+- Updated `.gitignore` (`frontend/node_modules/`, `frontend/dist/`, `frontend/.vite/`) and created `frontend/` (`package.json`, `package-lock.json`, `tsconfig.json`, `vite.config.ts`, `index.html`, `src/vite-env.d.ts`, `src/types/api.ts`, `src/api/client.ts`, `src/styles/tokens.css`, `src/styles/global.css`, `src/components/AppShell.tsx`, `src/components/AppShell.css`, `src/App.tsx`, `src/main.tsx`).
+- Self-hosted `@fontsource/ibm-plex-sans` (`400/500/600`) and `@fontsource/bitter` (`500/600/700`); built cleanly with `npm.cmd run build` (`tsc --noEmit && vite build` in `346ms`) with zero external URLs in built HTML/CSS.
+- Verified HTTP `200` on both Vite dev (`127.0.0.1:5173` + `/api/health` proxy) and FastAPI serving `frontend/dist` (`127.0.0.1:8000` + `/api/health`); re-ran `48` core offline tests + `7` FastAPI backend tests (`55` passed).
+- Live browser visual inspection (`browser` subagent) failed to connect because Chrome remote debugging (`DevToolsActivePort`) was not active on the host; visual layout & keyboard drawer interactions remain to be inspected in a live Chrome session.
