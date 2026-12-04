@@ -1,0 +1,103 @@
+.history-list-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.history-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.history-item {
+  display: flex;
+  align-items: stretch;
+  border-radius: var(--radius-md);
+  border-left: 3px solid transparent;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.history-item:hover {
+  background: rgba(17, 24, 39, 0.04);
+}
+
+.history-item--selected {
+  background: var(--color-sheet);
+  border-left-color: var(--color-cobalt);
+  box-shadow: 0 1px 2px rgba(17, 24, 39, 0.06);
+}
+
+.history-item__select {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--hit-target-min);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+}
+
+.history-item__title {
+  font-size: var(--text-control);
+  font-weight: 500;
+  color: var(--color-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-item--selected .history-item__title {
+  font-weight: 600;
+  color: var(--color-cobalt);
+}
+
+.history-item__meta {
+  font-size: var(--text-meta);
+  color: var(--color-ink-secondary);
+}
+
+.history-item__delete {
+  min-width: var(--hit-target-min);
+  min-height: var(--hit-target-min);
+  padding: 0 var(--space-2);
+  border: 0;
+  background: transparent;
+  color: var(--color-ink-muted);
+  font-size: var(--text-meta);
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+}
+
+.history-item__delete:hover {
+  color: var(--color-ochre);
+  background: var(--color-ochre-tint);
+}
+
+.history-rail__error {
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--color-ochre);
+  border-radius: var(--radius-md);
+  background: var(--color-sheet);
+  font-size: var(--text-control);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.btn-sm {
+  min-height: var(--hit-target-min);
+  align-self: flex-start;
+}

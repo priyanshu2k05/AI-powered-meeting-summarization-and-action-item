@@ -170,7 +170,7 @@
 - [x] Phase R0: Feasibility, plan and design
 - [x] Phase R1: FastAPI backend API (`server/`)
 - [x] Phase R2: React scaffold, theme & layout shell (`frontend/`)
-- [ ] Phase R3: Meeting list, ingest workflow & job polling
+- [x] Phase R3: Meeting list, ingest workflow & job polling
 - [ ] Phase R4: Analysis detail, inline action-item editing & exports
 - [ ] Phase R5: End-to-end verification, polish & docs
 
@@ -192,3 +192,9 @@
 - Self-hosted `@fontsource/ibm-plex-sans` (`400/500/600`) and `@fontsource/bitter` (`500/600/700`); built cleanly with `npm.cmd run build` (`tsc --noEmit && vite build` in `346ms`) with zero external URLs in built HTML/CSS.
 - Verified HTTP `200` on both Vite dev (`127.0.0.1:5173` + `/api/health` proxy) and FastAPI serving `frontend/dist` (`127.0.0.1:8000` + `/api/health`); re-ran `48` core offline tests + `7` FastAPI backend tests (`55` passed).
 - Live browser visual inspection (`browser` subagent) failed to connect because Chrome remote debugging (`DevToolsActivePort`) was not active on the host; visual layout & keyboard drawer interactions remain to be inspected in a live Chrome session.
+
+### Phase R3 — Meeting List, Ingest Workflow & Job Polling (2026-12-04)
+- Created `HistoryRail.tsx` (+ CSS) wired to `GET /api/meetings`, real-time search by title/source name, active selection, retry on error, and delete trigger backed by native `<dialog>` modal `ConfirmDialog.tsx` (`DELETE /api/meetings/{id}`).
+- Created `IntakeSheet.tsx` (+ CSS) with 3-mode `role="tablist"` (`Upload audio`, `Upload transcript`, `Paste text`), browser-side extension/empty/15 MB audio validation (`src/utils/validation.ts`), local `.txt`/`.vtt`/`.srt` file preview, missing-key/offline submit disablement, plain-language privacy notice, and abort-safe `600ms` polling stage tracker (`Transcribing -> Analyzing -> Saving`).
+- Created `MeetingPreviewShell.tsx` to display loaded `MeetingDetailResponse` (summary, overview counts, timestamped transcript) on selection or job completion prior to Phase R4's full interactive workspace.
+- Verified: `npm.cmd run build` (`tsc --noEmit && vite build` in `415ms`), `node --test tests/validation.test.ts` (`4 pass`), core offline pytest (`48 passed, 2 deselected`), FastAPI backend pytest (`7 passed`), and live Uvicorn HTTP `200` on `/` & `/api/meetings`; live Chrome visual & interactive verification remains NOT RUN (awaiting Chrome remote debugging or Phase R5 check).

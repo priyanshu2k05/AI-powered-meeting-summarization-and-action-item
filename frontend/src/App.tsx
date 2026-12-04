@@ -1,12 +1,100 @@
-import { useEffect, useState } from "react";
-import { getHealth } from "./api/client";
-import { AppShell, type ShellViewMode } from "./components/AppShell";
-import type { HealthResponse } from "./types/api";
+import { useCallback, useEffect, useState } from "react";
+import {
+  ApiClientError,
+  createAudioJob,
+  createPastedTextJob,
+  createTranscriptFileJob,
+  deleteMeeting,
+  getHealth,
+  getJobStatus,
+  getMeetingDetail,
+  listMeetings,
+} from "./api/client";
+import { AppShell } from "./components/AppShell";
+import { ConfirmDialog } from "./components/ConfirmDialog";
+import { HistoryRail } from "./components/HistoryRail";
+import { IntakeSheet, type IntakeSubmission } from "./components/IntakeSheet";
+import { MeetingPreviewShell } from "./components/MeetingPreviewShell";
+import type {
+  HealthResponse,
+  JobStatusResponse,
+  MeetingDetailResponse,
+  MeetingSummaryRow,
+} from "./types/api";
+
+function getUserErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof ApiClientError) {
+    return error.message;
+  }
+  return fallback;
+}
 
 export function App() {
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
-  const [viewMode, setViewMode] = useState<ShellViewMode>("new");
+
+  const [meetings, setMeetings] = useState<MeetingSummaryRow[]>([]);
+  const [meetingsLoading, setMeetingsLoading] = useState(true);
+  const [meetingsError, setMeetingsError] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+
+  const [selectedMeetingId, setSelectedMeetingId] = useState<number | null>(
+    null
+  );
+  const [selectedMeeting, setSelectedMeeting] =
+    useState<MeetingDetailResponse | null>(null);
+  const [meetingLoading, setMeetingLoading] = useState(false);
+  const [meetingError, setMeetingError] = useState<string | null>(null);
+
+  const [pendingDelete, setPendingDelete] = useState<MeetingSummaryRow | null>(
+    null
+  );
+  const [deleting, setDeleting] = useState(false);
+
+  const [submitting, setSubmitting] = useState(false);
+  const [activeJob, setActiveJob] = useState<JobStatusResponse | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  const refreshMeetings = useCallback(async (signal?: AbortSignal) => {
+    setMeetingsLoading(true);
+    try {
+      const rows = await listMeetings(signal);
+      setMeetings(rows);
+      setMeetingsError(null);
+    } catch (error: unknown) {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        return;
+      }
+      setMeetingsError(
+        getUserErrorMessage(error, "Could not load saved meetings.")
+      );
+    } finally {
+      setMeetingsLoading(false);
+    }
+  }, []);
+
+  const openMeeting = useCallback(
+    async (meetingId: number, signal?: AbortSignal) => {
+      setSelectedMeetingId(meetingId);
+      setMeetingLoading(true);
+      setMeetingError(null);
+      try {
+        const detail = await getMeetingDetail(meetingId, signal);
+        setSelectedMeeting(detail);
+      } catch (error: unknown) {
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return;
+        }
+        setSelectedMeeting(null);
+        setMeetingError(
+          getUserErrorMessage(error, "Could not load this meeting.")
+        );
+      } finally {
+        setMeetingLoading(false);
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -26,16 +114,187 @@ export function App() {
         );
       });
 
+    void refreshMeetings(controller.signal);
+
     return () => controller.abort();
-  }, []);
+  }, [refreshMeetings]);
+
+  useEffect(() => {
+    if (
+      !activeJob ||
+      (activeJob.status !== "queued" && activeJob.status !== "running")
+    ) {
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      getJobStatus(activeJob.job_id, controller.signal)
+        .then((nextStatus) => {
+          if (nextStatus.status === "done" && nextStatus.meeting_id !== null) {
+            setActiveJob(null);
+            setSubmitError(null);
+            void refreshMeetings();
+            void openMeeting(nextStatus.meeting_id);
+          } else if (nextStatus.status === "failed") {
+            setActiveJob(null);
+            setSubmitError(
+              nextStatus.error?.message ||
+                "Meeting processing failed. Please try again."
+            );
+          } else {
+            setActiveJob(nextStatus);
+          }
+        })
+        .catch((error: unknown) => {
+          if (error instanceof DOMException && error.name === "AbortError") {
+            return;
+          }
+          setActiveJob(null);
+          setSubmitError(
+            getUserErrorMessage(
+              error,
+              "Lost connection while checking job progress."
+            )
+          );
+        });
+    }, 600);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [activeJob, openMeeting, refreshMeetings]);
+
+  const handleNewMeeting = () => {
+    setSelectedMeetingId(null);
+    setSelectedMeeting(null);
+    setMeetingError(null);
+  };
+
+  const handleSubmitIntake = async (submission: IntakeSubmission) => {
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      const created =
+        submission.kind === "audio"
+          ? await createAudioJob(submission.file)
+          : submission.kind === "transcript"
+            ? await createTranscriptFileJob(submission.file)
+            : await createPastedTextJob(submission.text, submission.sourceName);
+
+      setActiveJob({
+        job_id: created.job_id,
+        status: "queued",
+        stage: null,
+        meeting_id: null,
+        error: null,
+      });
+    } catch (error: unknown) {
+      setSubmitError(
+        getUserErrorMessage(error, "Could not start meeting processing.")
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!pendingDelete) {
+      return;
+    }
+    const targetId = pendingDelete.id;
+    setDeleting(true);
+    try {
+      await deleteMeeting(targetId);
+      setPendingDelete(null);
+      setMeetings((prev) => prev.filter((item) => item.id !== targetId));
+      if (selectedMeetingId === targetId) {
+        handleNewMeeting();
+      }
+    } catch (error: unknown) {
+      setPendingDelete(null);
+      setMeetingsError(
+        getUserErrorMessage(error, "Could not delete the selected meeting.")
+      );
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  let mainContent;
+  if (selectedMeetingId === null) {
+    mainContent = (
+      <IntakeSheet
+        health={health}
+        healthError={healthError}
+        activeJob={activeJob}
+        submitting={submitting}
+        submitError={submitError}
+        onClearError={() => setSubmitError(null)}
+        onSubmit={(sub) => void handleSubmitIntake(sub)}
+      />
+    );
+  } else if (meetingLoading) {
+    mainContent = (
+      <div className="meeting-load-state" role="status">
+        <p>Loading meeting details...</p>
+      </div>
+    );
+  } else if (meetingError) {
+    mainContent = (
+      <div className="meeting-load-state" role="alert">
+        <p>{meetingError}</p>
+        <button
+          type="button"
+          className="btn"
+          onClick={() => void openMeeting(selectedMeetingId)}
+        >
+          Retry
+        </button>
+      </div>
+    );
+  } else if (selectedMeeting) {
+    mainContent = <MeetingPreviewShell meeting={selectedMeeting} />;
+  }
 
   return (
-    <AppShell
-      health={health}
-      healthError={healthError}
-      viewMode={viewMode}
-      onChangeViewMode={setViewMode}
-    />
+    <>
+      <AppShell
+        health={health}
+        healthError={healthError}
+        onNewMeeting={handleNewMeeting}
+        sidebar={
+          <HistoryRail
+            meetings={meetings}
+            loading={meetingsLoading}
+            loadError={meetingsError}
+            selectedMeetingId={selectedMeetingId}
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            onSelectMeeting={(id) => void openMeeting(id)}
+            onRequestDelete={(meeting) => setPendingDelete(meeting)}
+            onRetryLoad={() => void refreshMeetings()}
+          />
+        }
+      >
+        {mainContent}
+      </AppShell>
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title="Delete meeting?"
+        description={
+          pendingDelete
+            ? `Remove "${pendingDelete.title}" and its transcript from your local database. This cannot be undone.`
+            : ""
+        }
+        confirmLabel="Delete meeting"
+        busy={deleting}
+        onConfirm={() => void handleConfirmDelete()}
+        onCancel={() => setPendingDelete(null)}
+      />
+    </>
   );
 }
 
