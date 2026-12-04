@@ -1,6 +1,6 @@
 # AI-Powered Meeting Summarization and Action Item Extraction
 
-Final-year capstone project built in Python and Streamlit. It converts meeting audio files or text/subtitle transcripts into structured, evidence-grounded summaries, key decisions, and prioritized action items (`task`, `owner`, `deadline_text`, `priority`), persists history locally in SQLite, supports human editing, and exports reports to Markdown, PDF, and JSON.
+Final-year capstone project built in Python with a **React + FastAPI** web workspace (and a preserved **Streamlit** fallback UI in `app/main.py`). It converts meeting audio files or text/subtitle transcripts into structured, evidence-grounded summaries, key decisions, and prioritized action items (`task`, `owner`, `deadline_text`, `priority`), persists history locally in SQLite, highlights supporting quotes inline inside the transcript, supports human editing, and exports reports to Markdown, PDF, and JSON.
 
 ---
 
@@ -21,8 +21,8 @@ Final-year capstone project built in Python and Streamlit. It converts meeting a
   - **Anti-hallucination safeguards:** prompt-level data-boundary delimiters (`<<<BEGIN_MEETING_TRANSCRIPT_DATA>>>`), deterministic quote grounding (`difflib` sliding-window ratio `>= 0.90`), and deterministic owner verification (unverified owners cleared to `None` and flagged).
   - Segment-aligned chunking (`CHUNK_CHAR_LIMIT=400000`, configurable) for exceptionally long transcripts.
 - **Human-in-the-Loop UI & Local History:**
-  - Streamlit web interface with sidebar SQLite history (`data/meetings.db`), open & two-step delete confirmation.
-  - Inline `st.form` editor to edit, delete, or add action items (marked `edited by you` while keeping original `grounded` and `evidence_quote` intact).
+  - **React + FastAPI Web UI (`frontend/`, `server/`):** Responsive History Rail (`data/meetings.db`) with title search and `<dialog>` delete confirmation, 3-mode intake with 15 MB browser pre-check and live `Transcribing -> Analyzing -> Saving` stage tracker, **Evidence Trail** (`"Show in transcript"` highlighting exact character offsets inside the transcript), filterable (`All | Unassigned | Needs checking`) inline action-item editor with Undo, and self-hosted `@fontsource` fonts (zero external browser requests).
+  - **Streamlit Fallback UI (`app/main.py`):** Preserved `v1.0` interface with sidebar SQLite history, `st.form` action-item editor, and download buttons.
 - **Exports:** One-click download of **Markdown (`.md`)**, **PDF (`.pdf` via `fpdf2`)**, and **JSON (`.json`)**.
 
 ---
@@ -34,9 +34,10 @@ Final-year capstone project built in Python and Streamlit. It converts meeting a
 3. **Orchestration (`src/pipeline.py`):** `MeetingPipeline` coordinates `Transcribing -> Analyzing -> Saving`, sanitizes filenames, cleans up temp upload files in `finally`, and maps failures to user-friendly `PipelineError`.
 4. **Storage (`src/storage.py`):** Parameterized `sqlite3` persistence with context-managed connections and Pydantic re-validation on read.
 5. **Export (`src/exporter.py`):** Pure `to_markdown`, `to_pdf_bytes`, and `to_json` formatters.
-6. **UI (`app/main.py`):** Streamlit app using `st.session_state` and `st.status`.
+6. **Backend API (`server/`):** FastAPI wrapper exposing `/api/health`, `/api/jobs/audio`, `/api/jobs/text`, `/api/jobs/{job_id}`, `/api/meetings`, action-item replacement, and exports, bound strictly to `127.0.0.1`.
+7. **Frontend (`frontend/` & fallback `app/main.py`):** React 19 + TypeScript + Vite editorial workspace (`frontend/`) alongside the original Streamlit app (`app/main.py`).
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for Mermaid component, sequence, and anti-hallucination diagrams.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/UI_DESIGN.md](docs/UI_DESIGN.md), and [docs/API.md](docs/API.md) for architecture, visual design, and REST API specs.
 
 ---
 
@@ -76,6 +77,27 @@ Verified on **Windows 11** with **Python 3.14.7**.
 
 ## How to Run the App
 
+### Option A: React + FastAPI Web App (Recommended)
+
+Verified on **Windows 11** with **Python 3.14.7** and **Node.js v24.19.0** *(note: invoke `npm.cmd` if PowerShell blocks `npm.ps1`)*.
+
+1. **Build the React frontend bundle:**
+   ```powershell
+   cd frontend
+   npm.cmd install
+   npm.cmd run build
+   cd ..
+   ```
+2. **Start the local FastAPI server (serves both `/api/*` and `frontend/dist`):**
+   ```powershell
+   .\.venv\Scripts\python.exe -m uvicorn server.app:app --host 127.0.0.1 --port 8000
+   ```
+   Open [http://127.0.0.1:8000](http://127.0.0.1:8000) in your browser.
+
+*(For active frontend development with Vite HMR: run Uvicorn on port `8000` in one terminal and `cd frontend; npm.cmd run dev` in a second terminal, then open `http://127.0.0.1:5173`.)*
+
+### Option B: Streamlit Fallback UI (`v1.0`)
+
 From the project root in PowerShell:
 
 ```powershell
@@ -102,11 +124,18 @@ Open the local URL printed in the terminal (typically `http://localhost:8501`).
 
 ## How to Run Tests
 
-### Offline Unit & UI Tests (No API Calls)
+### Offline Unit, API & Frontend Tests (No API Calls)
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -v -m "not integration"
 ```
-*(Note: If running inside a restricted sandbox where Streamlit's `AppTest` runner blocks local loop/socket creation, run `tests/test_ui.py` directly outside the sandbox or run `--ignore=tests/test_ui.py` inside the sandbox.)*
+Frontend TypeScript build & Node unit tests:
+```powershell
+cd frontend
+npm.cmd run build
+node --test tests/validation.test.ts tests/evidence.test.ts
+cd ..
+```
+*(Note: If running inside a restricted sandbox where Starlette `TestClient` or Streamlit `AppTest` blocks local socket pairs, run `tests/test_api.py` and `tests/test_ui.py` directly outside the sandbox.)*
 
 ### Live API Integration Tests (Uses API Quota)
 Requires `GEMINI_API_KEY` in `.env` and `samples/sample_meeting.*` (plus `data/transcripts/sample_meeting.ext_transcript.json` for the ground-truth summarizer test):
@@ -141,13 +170,17 @@ The frozen 5-case synthetic evaluation suite lives in `eval/` (see `eval/README.
 ├── requirements.txt             # Pinned Python dependencies
 ├── README.md                    # Project documentation
 ├── CONTEXT.md                   # Architecture, schemas, and constraints memory
-├── DECISIONS.md                 # Engineering decisions log (D-001..D-012)
+├── DECISIONS.md                 # Engineering decisions log (D-001..D-018)
 ├── PLAN.md                      # Phase-by-phase plan and acceptance criteria
 ├── PROGRESS.md                  # Phase checklist and final project status
 ├── RULES.md                     # Anti-hallucination engineering rules
 ├── app/
-│   └── main.py                  # Streamlit web UI
+│   └── main.py                  # Preserved Streamlit fallback web UI
+├── server/                      # FastAPI REST API wrapping src/ (Phase R1)
+├── frontend/                    # React 19 + TypeScript + Vite web UI (Phases R2-R5)
 ├── docs/
+│   ├── API.md                   # FastAPI 9-endpoint specification
+│   ├── UI_DESIGN.md             # Editorial UI tokens, wireframes & accessibility rules
 │   ├── ARCHITECTURE.md          # Mermaid component, sequence, and safety diagrams
 │   ├── DEMO_SCRIPT.md           # 6-7 minute viva demo guide + offline backup plan
 │   ├── EVALUATION.md            # Measured 5-case evaluation results and limitations
@@ -186,6 +219,7 @@ The frozen 5-case synthetic evaluation suite lives in `eval/` (see `eval/README.
     ├── test_pipeline.py
     ├── test_exporter.py
     ├── test_eval.py
+    ├── test_api.py
     └── test_ui.py
 ```
 

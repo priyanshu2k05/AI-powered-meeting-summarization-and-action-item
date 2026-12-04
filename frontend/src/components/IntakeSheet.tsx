@@ -168,6 +168,26 @@ export function IntakeSheet({
         className="intake-mode-tabs"
         role="tablist"
         aria-label="Meeting input method"
+        onKeyDown={(event) => {
+          if (isJobActive) return;
+          const order: IntakeMode[] = ["audio", "transcript", "pasted"];
+          const currentIdx = order.indexOf(mode);
+          let nextIdx = -1;
+          if (event.key === "ArrowRight") {
+            nextIdx = (currentIdx + 1) % order.length;
+          } else if (event.key === "ArrowLeft") {
+            nextIdx = (currentIdx - 1 + order.length) % order.length;
+          }
+          if (nextIdx >= 0) {
+            event.preventDefault();
+            switchMode(order[nextIdx]);
+            const tabs =
+              event.currentTarget.querySelectorAll<HTMLButtonElement>(
+                '[role="tab"]'
+              );
+            tabs[nextIdx]?.focus();
+          }
+        }}
       >
         <button
           type="button"

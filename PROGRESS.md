@@ -172,7 +172,7 @@
 - [x] Phase R2: React scaffold, theme & layout shell (`frontend/`)
 - [x] Phase R3: Meeting list, ingest workflow & job polling
 - [x] Phase R4: Analysis detail, inline action-item editing & exports
-- [ ] Phase R5: End-to-end verification, polish & docs
+- [x] Phase R5: End-to-end verification, polish & docs
 
 ### Phase R0 — Feasibility, Plan & Design (2026-12-03)
 - Created `feature/react-ui` branch off `master` (`ae085a9`, `v1.0`).
@@ -205,3 +205,9 @@
 - Implemented the Evidence Trail: clicking `"Show in transcript"` highlights exact `[start, end)` `evidence_span` characters safely via React `<mark>` nodes (smooth scroll honoring `prefers-reduced-motion`), shows `"Couldn't locate the quote"` when `evidence_span` is `null`, and switches mobile `< 960px` view to Transcript with `"Back to item"` focus return.
 - Implemented Action Items filters (`All | Unassigned | Needs checking`), inline edit form (`task`, `owner`, `deadline_text`, `priority`), `+ Add action item`, immediate `PUT /api/meetings/{id}/action-items` persistence, rollback on error, and Undo restore banner on removal.
 - Verified: `npm.cmd run build` (`tsc --noEmit && vite build` in `443ms`), `node --test tests/validation.test.ts tests/evidence.test.ts` (`6 pass`), core offline pytest (`48 passed, 2 deselected`), and FastAPI backend pytest (`7 passed`); live browser visual & interaction check awaits Chrome remote debugging or Phase R5 E2E verification.
+
+### Phase R5 — End-to-End Verification, Polish & Docs (2026-12-04)
+- Applied final polish: keyed `ActionItemsSection` & `TranscriptPane` by `meeting.id` to isolate edit/undo state across meeting switches, and added ArrowLeft/Right keyboard tab focus navigation to `IntakeSheet`.
+- Updated `README.md` with React + FastAPI dev/prod setup, test instructions, and architecture/structure notes alongside the preserved Streamlit (`app/main.py`) fallback.
+- Ran full regression & live E2E checks: `npm.cmd run build` (`368ms`), `node --test` (`6 pass`), offline Python suite (`48` core + `7` FastAPI API + `2` Streamlit UI = `57 passed`), live Uvicorn + Gemini HTTP E2E flow (`GET /`, `/api/health`, `/api/jobs/text`, `evidence_span`, `PUT` edit preserving `grounded=True`, PDF/MD export, `DELETE`), and secret/diff scan (`0` secrets, `0` changes in `src/` or `app/`).
+- Live visual inspection via Chrome DevTools MCP remains NOT RUN (remote debugging `DevToolsActivePort` was unavailable on the host).

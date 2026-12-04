@@ -237,6 +237,7 @@ export function MeetingWorkspace({
 
           <div className="ledger-section">
             <ActionItemsSection
+              key={meeting.id}
               items={analysis.action_items}
               activeEvidenceKey={activeEvidence?.key ?? null}
               onShowEvidence={handleShowEvidence}
@@ -271,6 +272,7 @@ export function MeetingWorkspace({
           }`}
         >
           <TranscriptPane
+            key={meeting.id}
             segments={transcript.segments}
             activeSpan={activeEvidence?.span ?? null}
             activeLabel={activeEvidence?.label ?? null}
