@@ -1,21 +1,27 @@
+export type BadgeTone = "verified" | "caution" | "neutral";
+
 interface StatusBadgeProps {
-  verified: boolean;
+  verified?: boolean;
+  tone?: BadgeTone;
+  label?: string;
   verifiedLabel?: string;
   cautionLabel?: string;
 }
 
 export function StatusBadge({
-  verified,
+  verified = true,
+  tone,
+  label,
   verifiedLabel = "Quote found in the transcript",
   cautionLabel = "Check this one",
 }: StatusBadgeProps) {
+  const resolvedTone: BadgeTone = tone ?? (verified ? "verified" : "caution");
+  const resolvedLabel =
+    label ?? (resolvedTone === "verified" ? verifiedLabel : cautionLabel);
+
   return (
-    <span
-      className={`status-badge ${
-        verified ? "status-badge--verified" : "status-badge--caution"
-      }`}
-    >
-      {verified ? (
+    <span className={`status-badge status-badge--${resolvedTone}`}>
+      {resolvedTone === "verified" && (
         <svg
           width="14"
           height="14"
@@ -31,7 +37,8 @@ export function StatusBadge({
             strokeLinejoin="round"
           />
         </svg>
-      ) : (
+      )}
+      {resolvedTone === "caution" && (
         <svg
           width="14"
           height="14"
@@ -54,7 +61,30 @@ export function StatusBadge({
           <circle cx="8" cy="11.3" r="0.8" fill="currentColor" />
         </svg>
       )}
-      <span>{verified ? verifiedLabel : cautionLabel}</span>
+      {resolvedTone === "neutral" && (
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 16 16"
+          fill="none"
+          aria-hidden="true"
+        >
+          <circle
+            cx="8"
+            cy="8"
+            r="5"
+            stroke="currentColor"
+            strokeWidth="1.5"
+          />
+          <path
+            d="M5.8 8H10.2"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          />
+        </svg>
+      )}
+      <span>{resolvedLabel}</span>
     </span>
   );
 }

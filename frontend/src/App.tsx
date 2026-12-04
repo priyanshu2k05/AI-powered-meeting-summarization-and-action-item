@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ApiClientError,
   createAudioJob,
@@ -13,9 +13,11 @@ import {
 } from "./api/client";
 import { AppShell } from "./components/AppShell";
 import { ConfirmDialog } from "./components/ConfirmDialog";
+import { HeroSection } from "./components/HeroSection";
 import { HistoryRail } from "./components/HistoryRail";
 import { IntakeSheet, type IntakeSubmission } from "./components/IntakeSheet";
 import { MeetingWorkspace } from "./components/MeetingWorkspace";
+import { RecentNotes } from "./components/RecentNotes";
 import type {
   ActionItemEditInput,
   HealthResponse,
@@ -39,6 +41,8 @@ export function App() {
   const [meetingsLoading, setMeetingsLoading] = useState(true);
   const [meetingsError, setMeetingsError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerOpener, setDrawerOpener] = useState<HTMLElement | null>(null);
 
   const [selectedMeetingId, setSelectedMeetingId] = useState<number | null>(
     null
@@ -56,6 +60,8 @@ export function App() {
   const [submitting, setSubmitting] = useState(false);
   const [activeJob, setActiveJob] = useState<JobStatusResponse | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
+
+  const intakeSectionRef = useRef<HTMLElement | null>(null);
 
   const refreshMeetings = useCallback(async (signal?: AbortSignal) => {
     setMeetingsLoading(true);
@@ -77,6 +83,7 @@ export function App() {
 
   const openMeeting = useCallback(
     async (meetingId: number, signal?: AbortSignal) => {
+      setDrawerOpen(false);
       setSelectedMeetingId(meetingId);
       setMeetingLoading(true);
       setMeetingError(null);
@@ -174,6 +181,26 @@ export function App() {
     setMeetingError(null);
   };
 
+  const handleFocusIntake = () => {
+    const panel = intakeSectionRef.current;
+    if (!panel) {
+      return;
+    }
+    const reduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
+    panel.scrollIntoView({
+      behavior: reduced ? "auto" : "smooth",
+      block: "start",
+    });
+    const firstTab = panel.querySelector<HTMLElement>('[role="tab"]');
+    if (firstTab) {
+      firstTab.focus({ preventScroll: true });
+    } else {
+      panel.focus({ preventScroll: true });
+    }
+  };
+
   const handleSubmitIntake = async (submission: IntakeSubmission) => {
     setSubmitting(true);
     setSubmitError(null);
@@ -242,15 +269,30 @@ export function App() {
   let mainContent;
   if (selectedMeetingId === null) {
     mainContent = (
-      <IntakeSheet
-        health={health}
-        healthError={healthError}
-        activeJob={activeJob}
-        submitting={submitting}
-        submitError={submitError}
-        onClearError={() => setSubmitError(null)}
-        onSubmit={(sub) => void handleSubmitIntake(sub)}
-      />
+      <>
+        <HeroSection onStartNewNote={handleFocusIntake} />
+
+        <IntakeSheet
+          health={health}
+          healthError={healthError}
+          activeJob={activeJob}
+          submitting={submitting}
+          submitError={submitError}
+          sectionRef={intakeSectionRef}
+          onClearError={() => setSubmitError(null)}
+          onSubmit={(sub) => void handleSubmitIntake(sub)}
+        />
+
+        <RecentNotes
+          meetings={meetings}
+          loading={meetingsLoading}
+          onSelectMeeting={(id) => void openMeeting(id)}
+          onOpenHistory={(trigger) => {
+            setDrawerOpener(trigger ?? null);
+            setDrawerOpen(true);
+          }}
+        />
+      </>
     );
   } else if (meetingLoading) {
     mainContent = (
@@ -285,8 +327,18 @@ export function App() {
       <AppShell
         health={health}
         healthError={healthError}
+        activeView={selectedMeetingId === null ? "home" : "meeting"}
+        meetingCount={meetings.length}
+        drawerOpen={drawerOpen}
+        drawerOpener={drawerOpener}
+        modalSuspended={pendingDelete !== null}
+        onOpenDrawer={(trigger) => {
+          setDrawerOpener(trigger ?? null);
+          setDrawerOpen(true);
+        }}
+        onCloseDrawer={() => setDrawerOpen(false)}
         onNewMeeting={handleNewMeeting}
-        sidebar={
+        drawerContent={
           <HistoryRail
             meetings={meetings}
             loading={meetingsLoading}

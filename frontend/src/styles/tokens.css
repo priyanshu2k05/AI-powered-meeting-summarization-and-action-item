@@ -1,34 +1,36 @@
-/* Design tokens matching docs/UI_DESIGN.md (6-color editorial palette). */
+/* Phase R6 editorial sage-ivory color system and typography tokens (docs/UI_DESIGN.md). */
 
 :root {
-  /* 6 Named Hex Values */
-  --color-canvas: #F5F7FA;
-  --color-sheet: #FFFFFF;
-  --color-ink: #111827;
-  --color-cobalt: #1D4ED8;
-  --color-spruce: #15803D;
-  --color-ochre: #B45309;
+  /* Core Named Palette (WCAG verified by scripts/check_contrast.py) */
+  --color-canvas: #E5E8CE;
+  --color-surface: #F4F6E8;
+  --color-sage-tint: #D6DEC4;
+  --color-sage: #789575;
+  --color-ink: #1A2B1D;
+  --color-ink-secondary: #3B4D3D;
+  --color-border-ui: #556854;
+  --color-verified: #1D5E2A;
+  --color-verified-tint: #DCE7D1;
+  --color-amber: #8A4500;
+  --color-amber-tint: #F5E2B2;
+  --color-neutral: #434E44;
+  --color-neutral-tint: #E1E5D3;
 
-  /* Derived non-hex values */
-  --color-ink-secondary: rgba(17, 24, 39, 0.72);
-  --color-ink-muted: rgba(17, 24, 39, 0.56);
-  --color-border: rgba(17, 24, 39, 0.12);
-  --color-border-strong: rgba(17, 24, 39, 0.22);
-  --color-cobalt-tint: rgba(29, 78, 216, 0.12);
-  --color-cobalt-hover: rgba(29, 78, 216, 0.06);
-  --color-spruce-tint: rgba(21, 128, 61, 0.1);
-  --color-ochre-tint: rgba(180, 83, 9, 0.1);
-  --color-scrim: rgba(17, 24, 39, 0.36);
+  /* Derived Soft Dividers & Tints (borders with <= 12% alpha remain decorative hairlines only) */
+  --color-divider: rgba(85, 104, 84, 0.28);
+  --color-sage-wash: rgba(120, 149, 117, 0.16);
+  --color-sage-card-shadow: rgba(26, 43, 29, 0.08);
+  --color-scrim: rgba(26, 43, 29, 0.42);
 
-  /* Typography */
+  /* Self-hosted Typography */
+  --font-display: "Anton", Impact, sans-serif;
   --font-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-serif: "Bitter", Georgia, serif;
 
   /* Type Scale */
-  --text-h1: 1.75rem;
-  --leading-h1: 1.25;
+  --text-h1: clamp(1.85rem, 3vw, 2.5rem);
+  --leading-h1: 1.14;
   --text-h2: 1.25rem;
-  --leading-h2: 1.3;
+  --leading-h2: 1.28;
   --text-body: 0.9375rem;
   --leading-body: 1.6;
   --text-control: 0.875rem;
@@ -43,13 +45,17 @@
   --space-4: 16px;
   --space-6: 24px;
   --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
 
-  /* Layout & Accessibility */
-  --rail-width: 260px;
-  --topbar-height: 60px;
+  /* Layout & Pill Radius Hierarchy */
+  --container-max: 1180px;
+  --reading-max: 72ch;
+  --topbar-height: 76px;
   --hit-target-min: 44px;
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
-  --focus-ring: 2px solid var(--color-cobalt);
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-xl: 28px;
+  --radius-pill: 999px;
 }

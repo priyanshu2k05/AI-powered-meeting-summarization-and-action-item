@@ -1,6 +1,7 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type DragEvent, type FormEvent } from "react";
 import type { HealthResponse, JobStage, JobStatusResponse } from "../types/api";
 import { formatFileSize } from "../utils/format";
+import { extractDroppedFile } from "../utils/uiHelpers";
 import {
   SUPPORTED_AUDIO_EXTENSIONS,
   validateAudioFile,
@@ -21,6 +22,7 @@ interface IntakeSheetProps {
   activeJob: JobStatusResponse | null;
   submitting: boolean;
   submitError: string | null;
+  sectionRef?: React.RefObject<HTMLElement | null>;
   onClearError: () => void;
   onSubmit: (submission: IntakeSubmission) => void;
 }
@@ -47,6 +49,7 @@ export function IntakeSheet({
   activeJob,
   submitting,
   submitError,
+  sectionRef,
   onClearError,
   onSubmit,
 }: IntakeSheetProps) {
@@ -55,6 +58,7 @@ export function IntakeSheet({
   const [audioValidationError, setAudioValidationError] = useState<
     string | null
   >(null);
+  const [audioDragOver, setAudioDragOver] = useState(false);
 
   const [transcriptFile, setTranscriptFile] = useState<File | null>(null);
   const [transcriptValidationError, setTranscriptValidationError] = useState<
@@ -65,6 +69,7 @@ export function IntakeSheet({
     lineCount: number;
     charCount: number;
   } | null>(null);
+  const [transcriptDragOver, setTranscriptDragOver] = useState(false);
 
   const [pastedText, setPastedText] = useState("");
   const [pastedLabel, setPastedLabel] = useState("");
@@ -89,6 +94,9 @@ export function IntakeSheet({
     setAudioFile(file);
     if (!file) {
       setAudioValidationError(null);
+      if (audioInputRef.current) {
+        audioInputRef.current.value = "";
+      }
       return;
     }
     setAudioValidationError(validateAudioFile(file, maxAudioMb));
@@ -100,6 +108,9 @@ export function IntakeSheet({
     setTranscriptPreview(null);
     if (!file) {
       setTranscriptValidationError(null);
+      if (transcriptInputRef.current) {
+        transcriptInputRef.current.value = "";
+      }
       return;
     }
     const err = validateTranscriptFile(file);
@@ -119,6 +130,30 @@ export function IntakeSheet({
       setTranscriptPreview(getPreviewLines(text));
     } catch {
       setTranscriptValidationError("Could not read selected file as UTF-8 text.");
+    }
+  };
+
+  const handleAudioDrop = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    setAudioDragOver(false);
+    if (isJobActive) {
+      return;
+    }
+    const dropped = extractDroppedFile(event.dataTransfer.files);
+    if (dropped) {
+      handleAudioChange(dropped);
+    }
+  };
+
+  const handleTranscriptDrop = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    setTranscriptDragOver(false);
+    if (isJobActive) {
+      return;
+    }
+    const dropped = extractDroppedFile(event.dataTransfer.files);
+    if (dropped) {
+      void handleTranscriptChange(dropped);
     }
   };
 
@@ -155,12 +190,18 @@ export function IntakeSheet({
     : -1;
 
   return (
-    <section className="intake-sheet" aria-labelledby="intake-heading">
-      <div>
-        <h1 id="intake-heading">New meeting note</h1>
+    <section
+      ref={sectionRef}
+      id="intake-panel"
+      tabIndex={-1}
+      className="intake-sheet"
+      aria-labelledby="intake-heading"
+    >
+      <div className="intake-sheet__head">
+        <h2 id="intake-heading">Start a meeting note</h2>
         <p className="intake-sheet__lead">
-          Upload an audio recording or transcript to extract verified decisions,
-          action items, owners, and supporting quotes.
+          Choose an audio file, subtitle transcript, or pasted conversation to
+          generate verified notes.
         </p>
       </div>
 
@@ -169,7 +210,9 @@ export function IntakeSheet({
         role="tablist"
         aria-label="Meeting input method"
         onKeyDown={(event) => {
-          if (isJobActive) return;
+          if (isJobActive) {
+            return;
+          }
           const order: IntakeMode[] = ["audio", "transcript", "pasted"];
           const currentIdx = order.indexOf(mode);
           let nextIdx = -1;
@@ -224,26 +267,83 @@ export function IntakeSheet({
       <form className="intake-form" onSubmit={handleFormSubmit} noValidate>
         {mode === "audio" && (
           <div className="intake-field">
-            <label htmlFor="audio-file-input" className="intake-label">
-              Audio file (up to {maxAudioMb} MB)
-            </label>
-            <input
-              ref={audioInputRef}
-              id="audio-file-input"
-              type="file"
-              className="intake-file-input"
-              accept={`${SUPPORTED_AUDIO_EXTENSIONS.join(",")},audio/*`}
-              disabled={isJobActive}
-              onChange={(event) =>
-                handleAudioChange(event.target.files?.[0] ?? null)
-              }
-            />
+            <div
+              className={`drop-zone-wrap ${
+                audioDragOver ? "drop-zone-wrap--active" : ""
+              } ${isJobActive ? "drop-zone-wrap--disabled" : ""}`}
+              onDragEnter={(e) => {
+                e.preventDefault();
+                if (!isJobActive) setAudioDragOver(true);
+              }}
+              onDragOver={(e) => {
+                e.preventDefault();
+                if (!isJobActive) setAudioDragOver(true);
+              }}
+              onDragLeave={(e) => {
+                e.preventDefault();
+                setAudioDragOver(false);
+              }}
+              onDrop={handleAudioDrop}
+            >
+              <input
+                ref={audioInputRef}
+                id="audio-file-input"
+                type="file"
+                className="sr-only drop-zone__native-input"
+                accept={`${SUPPORTED_AUDIO_EXTENSIONS.join(",")},audio/*`}
+                disabled={isJobActive}
+                onChange={(event) =>
+                  handleAudioChange(event.target.files?.[0] ?? null)
+                }
+              />
+              <label htmlFor="audio-file-input" className="drop-zone">
+                <span className="drop-zone__icon" aria-hidden="true">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+                    <path
+                      d="M12 15V4M12 4L7.5 8.5M12 4L16.5 8.5"
+                      stroke="currentColor"
+                      strokeWidth="1.7"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    <path
+                      d="M4 15.5V17C4 18.7 5.3 20 7 20H17C18.7 20 20 18.7 20 17V15.5"
+                      stroke="currentColor"
+                      strokeWidth="1.7"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                </span>
+                <span className="drop-zone__title">
+                  Drop a recording here, or choose an audio file
+                </span>
+                <span className="drop-zone__hint tabular">
+                  WAV, MP3, MPEG, M4A, OGG, FLAC, AAC, OPUS, WEBM · up to{" "}
+                  {maxAudioMb} MB
+                </span>
+              </label>
+            </div>
+
             {audioFile && (
-              <p className="intake-file-meta tabular">
-                Selected: <strong>{audioFile.name}</strong> (
-                {formatFileSize(audioFile.size)})
-              </p>
+              <div className="file-chip">
+                <div className="file-chip__info">
+                  <span className="file-chip__name">{audioFile.name}</span>
+                  <span className="file-chip__size tabular">
+                    {formatFileSize(audioFile.size)}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-sm-pill"
+                  disabled={isJobActive}
+                  aria-label={`Remove ${audioFile.name}`}
+                  onClick={() => handleAudioChange(null)}
+                >
+                  Remove file
+                </button>
+              </div>
             )}
+
             {audioValidationError && (
               <p className="intake-field-error" role="alert">
                 {audioValidationError}
@@ -254,31 +354,88 @@ export function IntakeSheet({
 
         {mode === "transcript" && (
           <div className="intake-field">
-            <label htmlFor="transcript-file-input" className="intake-label">
-              Transcript or subtitle file (.txt, .vtt, .srt)
-            </label>
-            <input
-              ref={transcriptInputRef}
-              id="transcript-file-input"
-              type="file"
-              className="intake-file-input"
-              accept=".txt,.vtt,.srt,text/plain,text/vtt"
-              disabled={isJobActive}
-              onChange={(event) =>
-                void handleTranscriptChange(event.target.files?.[0] ?? null)
-              }
-            />
+            <div
+              className={`drop-zone-wrap ${
+                transcriptDragOver ? "drop-zone-wrap--active" : ""
+              } ${isJobActive ? "drop-zone-wrap--disabled" : ""}`}
+              onDragEnter={(e) => {
+                e.preventDefault();
+                if (!isJobActive) setTranscriptDragOver(true);
+              }}
+              onDragOver={(e) => {
+                e.preventDefault();
+                if (!isJobActive) setTranscriptDragOver(true);
+              }}
+              onDragLeave={(e) => {
+                e.preventDefault();
+                setTranscriptDragOver(false);
+              }}
+              onDrop={handleTranscriptDrop}
+            >
+              <input
+                ref={transcriptInputRef}
+                id="transcript-file-input"
+                type="file"
+                className="sr-only drop-zone__native-input"
+                accept=".txt,.vtt,.srt,text/plain,text/vtt"
+                disabled={isJobActive}
+                onChange={(event) =>
+                  void handleTranscriptChange(event.target.files?.[0] ?? null)
+                }
+              />
+              <label htmlFor="transcript-file-input" className="drop-zone">
+                <span className="drop-zone__icon" aria-hidden="true">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+                    <path
+                      d="M7 4H14L19 9V19C19 19.6 18.6 20 18 20H7C6.4 20 6 19.6 6 19V5C6 4.4 6.4 4 7 4Z"
+                      stroke="currentColor"
+                      strokeWidth="1.7"
+                      strokeLinejoin="round"
+                    />
+                    <path
+                      d="M9.5 13H15.5M9.5 16.5H13.5"
+                      stroke="currentColor"
+                      strokeWidth="1.7"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                </span>
+                <span className="drop-zone__title">
+                  Drop a transcript here, or browse files
+                </span>
+                <span className="drop-zone__hint">
+                  Supports .txt, .vtt, and .srt subtitles with instant local
+                  preview
+                </span>
+              </label>
+            </div>
+
             {transcriptFile && (
-              <p className="intake-file-meta tabular">
-                Selected: <strong>{transcriptFile.name}</strong> (
-                {formatFileSize(transcriptFile.size)})
-              </p>
+              <div className="file-chip">
+                <div className="file-chip__info">
+                  <span className="file-chip__name">{transcriptFile.name}</span>
+                  <span className="file-chip__size tabular">
+                    {formatFileSize(transcriptFile.size)}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-sm-pill"
+                  disabled={isJobActive}
+                  aria-label={`Remove ${transcriptFile.name}`}
+                  onClick={() => void handleTranscriptChange(null)}
+                >
+                  Remove file
+                </button>
+              </div>
             )}
+
             {transcriptValidationError && (
               <p className="intake-field-error" role="alert">
                 {transcriptValidationError}
               </p>
             )}
+
             {transcriptPreview && (
               <div className="intake-preview">
                 <p className="intake-preview__meta tabular">

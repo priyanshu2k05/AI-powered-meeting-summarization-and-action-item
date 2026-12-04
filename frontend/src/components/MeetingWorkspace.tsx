@@ -32,13 +32,44 @@ export function MeetingWorkspace({
   const [mobileTab, setMobileTab] = useState<"results" | "transcript">(
     "results"
   );
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+
   const lastEvidenceTriggerRef = useRef<HTMLElement | null>(null);
+  const exportWrapRef = useRef<HTMLDivElement | null>(null);
+  const exportBtnRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     setActiveEvidence(null);
     setMobileTab("results");
+    setExportMenuOpen(false);
     lastEvidenceTriggerRef.current = null;
   }, [meeting.id]);
+
+  useEffect(() => {
+    if (!exportMenuOpen) {
+      return;
+    }
+    const onPointerDown = (event: MouseEvent) => {
+      if (
+        exportWrapRef.current &&
+        !exportWrapRef.current.contains(event.target as Node)
+      ) {
+        setExportMenuOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setExportMenuOpen(false);
+        exportBtnRef.current?.focus();
+      }
+    };
+    window.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [exportMenuOpen]);
 
   const { analysis, transcript } = meeting;
   const totalExtracted =
@@ -83,7 +114,9 @@ export function MeetingWorkspace({
     <article className="meeting-workspace" aria-labelledby="workspace-heading">
       <header className="meeting-workspace__header">
         <div className="meeting-workspace__title-block">
-          <h1 id="workspace-heading">{meeting.title}</h1>
+          <h1 id="workspace-heading" className="meeting-workspace__title">
+            {meeting.title}
+          </h1>
           <p className="meeting-workspace__meta tabular">
             {formatDateTime(meeting.created_at)} · {meeting.source_name} (
             {meeting.source_type})
@@ -93,43 +126,84 @@ export function MeetingWorkspace({
         <div className="meeting-workspace__actions">
           {totalExtracted > 0 && (
             <StatusBadge
-              verified={needsCheckTotal === 0}
-              verifiedLabel={`${
-                analysis.grounding_stats.decisions_grounded +
-                analysis.grounding_stats.action_items_grounded
-              } quotes verified`}
-              cautionLabel={`${needsCheckTotal} item${
-                needsCheckTotal === 1 ? "" : "s"
-              } to check`}
+              tone={needsCheckTotal === 0 ? "verified" : "caution"}
+              label={
+                needsCheckTotal === 0
+                  ? `${
+                      analysis.grounding_stats.decisions_grounded +
+                      analysis.grounding_stats.action_items_grounded
+                    } quotes verified`
+                  : `${needsCheckTotal} item${
+                      needsCheckTotal === 1 ? "" : "s"
+                    } to check`
+              }
             />
           )}
 
-          <div
-            className="export-links"
-            role="group"
-            aria-label="Export meeting notes"
-          >
-            <a
-              href={getExportUrl(meeting.id, "md")}
-              download
+          <div className="export-menu" ref={exportWrapRef}>
+            <button
+              ref={exportBtnRef}
+              type="button"
               className="btn"
+              aria-expanded={exportMenuOpen}
+              aria-haspopup="menu"
+              aria-controls="export-menu-list"
+              onClick={() => setExportMenuOpen((prev) => !prev)}
             >
-              Markdown
-            </a>
-            <a
-              href={getExportUrl(meeting.id, "pdf")}
-              download
-              className="btn"
-            >
-              PDF
-            </a>
-            <a
-              href={getExportUrl(meeting.id, "json")}
-              download
-              className="btn"
-            >
-              JSON
-            </a>
+              <span>Export</span>
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 16 16"
+                fill="none"
+                aria-hidden="true"
+              >
+                <path
+                  d="M4 6L8 10L12 6"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+
+            {exportMenuOpen && (
+              <div
+                id="export-menu-list"
+                role="menu"
+                className="export-menu__dropdown"
+                aria-label="Export meeting notes"
+              >
+                <a
+                  role="menuitem"
+                  href={getExportUrl(meeting.id, "md")}
+                  download
+                  className="export-menu__item"
+                  onClick={() => setExportMenuOpen(false)}
+                >
+                  Markdown (.md)
+                </a>
+                <a
+                  role="menuitem"
+                  href={getExportUrl(meeting.id, "pdf")}
+                  download
+                  className="export-menu__item"
+                  onClick={() => setExportMenuOpen(false)}
+                >
+                  PDF report (.pdf)
+                </a>
+                <a
+                  role="menuitem"
+                  href={getExportUrl(meeting.id, "json")}
+                  download
+                  className="export-menu__item"
+                  onClick={() => setExportMenuOpen(false)}
+                >
+                  Structured JSON (.json)
+                </a>
+              </div>
+            )}
           </div>
         </div>
       </header>
@@ -203,7 +277,14 @@ export function MeetingWorkspace({
                         &ldquo;{decision.evidence_quote}&rdquo;
                       </p>
                       <div className="decision-footer">
-                        <StatusBadge verified={decision.grounded} />
+                        <StatusBadge
+                          tone={decision.grounded ? "verified" : "caution"}
+                          label={
+                            decision.grounded
+                              ? "Quote found in the transcript"
+                              : "Needs checking"
+                          }
+                        />
                         {decision.evidence_span ? (
                           <button
                             type="button"

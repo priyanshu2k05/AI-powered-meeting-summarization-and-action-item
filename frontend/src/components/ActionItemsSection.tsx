@@ -543,11 +543,19 @@ export function ActionItemsSection({
 
                     <div className="action-row-footer">
                       <div className="action-row-badges">
-                        <StatusBadge verified={isVerified} />
+                        <StatusBadge
+                          tone={isVerified ? "verified" : "caution"}
+                          label={
+                            isVerified
+                              ? "Quote found in the transcript"
+                              : "Needs checking"
+                          }
+                        />
+                        {item.owner === null && (
+                          <StatusBadge tone="neutral" label="Unassigned" />
+                        )}
                         {item.user_edited && (
-                          <span className="status-badge status-badge--neutral">
-                            Edited by you
-                          </span>
+                          <StatusBadge tone="neutral" label="Edited by you" />
                         )}
                       </div>
 

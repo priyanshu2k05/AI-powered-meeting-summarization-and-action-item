@@ -23,7 +23,7 @@ body {
 
 h1,
 h2 {
-  font-family: var(--font-serif);
+  font-family: var(--font-sans);
   color: var(--color-ink);
   margin: 0;
 }
@@ -65,8 +65,9 @@ textarea {
 }
 
 :focus-visible {
-  outline: var(--focus-ring);
+  outline: 2px solid var(--color-ink);
   outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--color-surface);
 }
 
 .sr-only {
@@ -84,61 +85,71 @@ textarea {
 .skip-link {
   position: absolute;
   left: -9999px;
-  top: var(--space-2);
+  top: var(--space-3);
   z-index: 1000;
   padding: var(--space-2) var(--space-4);
-  background: var(--color-sheet);
-  color: var(--color-cobalt);
-  border: 2px solid var(--color-cobalt);
-  border-radius: var(--radius-sm);
+  background: var(--color-ink);
+  color: var(--color-surface);
+  border-radius: var(--radius-pill);
   font-weight: 600;
   text-decoration: none;
 }
 
 .skip-link:focus {
-  left: var(--space-2);
+  left: var(--space-3);
 }
 
 .tabular {
   font-variant-numeric: tabular-nums;
 }
 
+/* Pill buttons: dark primary pill, crisp outlined pill, soft ghost pill */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
   min-height: var(--hit-target-min);
-  padding: 0 var(--space-4);
-  border-radius: var(--radius-md);
-  border: 1px solid var(--color-border-strong);
-  background: var(--color-sheet);
+  padding: 0 20px;
+  border-radius: var(--radius-pill);
+  border: 1.5px solid var(--color-border-ui);
+  background: transparent;
   color: var(--color-ink);
   font-weight: 500;
   cursor: pointer;
   text-decoration: none;
   white-space: nowrap;
-  transition: background-color 140ms ease, border-color 140ms ease;
+  transition: background-color 150ms ease, border-color 150ms ease, transform 150ms ease;
 }
 
 .btn:hover:not(:disabled) {
-  background: var(--color-canvas);
+  background: var(--color-sage-wash);
 }
 
 .btn:disabled {
-  opacity: 0.55;
+  background: var(--color-neutral-tint);
+  border-color: var(--color-border-ui);
+  color: var(--color-neutral);
+  opacity: 0.72;
   cursor: not-allowed;
 }
 
 .btn-primary {
-  background: var(--color-cobalt);
-  border-color: var(--color-cobalt);
-  color: var(--color-sheet);
+  background: var(--color-ink);
+  border-color: var(--color-ink);
+  color: var(--color-surface);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: var(--color-cobalt);
-  filter: brightness(0.92);
+  background: var(--color-ink-secondary);
+  border-color: var(--color-ink-secondary);
+}
+
+.btn-primary:disabled {
+  background: var(--color-neutral-tint);
+  border-color: var(--color-border-ui);
+  color: var(--color-neutral);
+  opacity: 0.78;
 }
 
 .btn-ghost {
@@ -147,34 +158,41 @@ textarea {
 }
 
 .btn-ghost:hover:not(:disabled) {
-  background: var(--color-cobalt-hover);
+  background: var(--color-sage-wash);
 }
 
+/* Pill status badges always pair icon/shape + text */
 .status-badge {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 28px;
-  padding: 2px 10px;
-  border-radius: var(--radius-sm);
+  min-height: 30px;
+  padding: 3px 12px;
+  border-radius: var(--radius-pill);
   font-size: var(--text-meta);
   line-height: var(--leading-meta);
   font-weight: 500;
 }
 
 .status-badge--verified {
-  background: var(--color-spruce-tint);
-  color: var(--color-spruce);
+  background: var(--color-verified-tint);
+  color: var(--color-verified);
 }
 
 .status-badge--caution {
-  background: var(--color-ochre-tint);
-  color: var(--color-ochre);
+  background: var(--color-amber-tint);
+  color: var(--color-amber);
 }
 
 .status-badge--neutral {
-  background: rgba(17, 24, 39, 0.06);
-  color: var(--color-ink-secondary);
+  background: var(--color-neutral-tint);
+  color: var(--color-neutral);
+}
+
+.status-badge--outlined {
+  background: var(--color-surface);
+  border: 1.5px solid var(--color-border-ui);
+  color: var(--color-ink);
 }
 
 @media (prefers-reduced-motion: reduce) {

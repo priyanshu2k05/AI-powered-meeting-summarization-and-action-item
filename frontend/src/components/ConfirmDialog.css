@@ -1,11 +1,11 @@
 .confirm-dialog {
   width: min(420px, calc(100vw - 32px));
   padding: 0;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-lg);
-  background: var(--color-sheet);
+  border: 1.5px solid var(--color-border-ui);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface);
   color: var(--color-ink);
-  box-shadow: 0 12px 32px rgba(17, 24, 39, 0.2);
+  box-shadow: 0 16px 36px rgba(26, 43, 29, 0.22);
 }
 
 .confirm-dialog::backdrop {
@@ -21,6 +21,7 @@
 
 .confirm-dialog__desc {
   color: var(--color-ink-secondary);
+  max-width: var(--reading-max);
 }
 
 .confirm-dialog__actions {
@@ -31,12 +32,11 @@
 }
 
 .btn-danger {
-  background: var(--color-ochre);
-  border-color: var(--color-ochre);
-  color: var(--color-sheet);
+  background: var(--color-amber);
+  border-color: var(--color-amber);
+  color: var(--color-surface);
 }
 
 .btn-danger:hover:not(:disabled) {
-  background: var(--color-ochre);
   filter: brightness(0.92);
 }

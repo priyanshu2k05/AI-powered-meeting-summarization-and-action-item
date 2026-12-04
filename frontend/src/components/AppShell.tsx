@@ -1,60 +1,117 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { HealthResponse } from "../types/api";
+import { getFocusableElements } from "../utils/uiHelpers";
 import "./AppShell.css";
 
 interface AppShellProps {
   health: HealthResponse | null;
   healthError: string | null;
+  activeView: "home" | "meeting";
+  meetingCount: number;
+  drawerOpen: boolean;
+  drawerOpener?: HTMLElement | null;
+  modalSuspended?: boolean;
+  onOpenDrawer: (trigger?: HTMLElement | null) => void;
+  onCloseDrawer: () => void;
   onNewMeeting: () => void;
-  sidebar: ReactNode;
+  drawerContent: ReactNode;
   children: ReactNode;
 }
 
 export function AppShell({
   health,
   healthError,
+  activeView,
+  meetingCount,
+  drawerOpen,
+  drawerOpener = null,
+  modalSuspended = false,
+  onOpenDrawer,
+  onCloseDrawer,
   onNewMeeting,
-  sidebar,
+  drawerContent,
   children,
 }: AppShellProps) {
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const menuButtonRef = useRef<HTMLButtonElement | null>(null);
-  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const drawerRef = useRef<HTMLElement | null>(null);
+  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const lastTriggerRef = useRef<HTMLElement | null>(null);
+  const [statusDotTone, setStatusDotTone] = useState<
+    "verified" | "caution" | "neutral"
+  >("neutral");
 
   useEffect(() => {
-    if (!drawerOpen) {
+    if (drawerOpener) {
+      lastTriggerRef.current = drawerOpener;
+    }
+  }, [drawerOpener]);
+
+  useEffect(() => {
+    if (healthError) {
+      setStatusDotTone("caution");
+    } else if (health) {
+      setStatusDotTone(health.api_key_configured ? "verified" : "caution");
+    } else {
+      setStatusDotTone("neutral");
+    }
+  }, [health, healthError]);
+
+  useEffect(() => {
+    if (!drawerOpen || modalSuspended) {
       return;
     }
-    closeButtonRef.current?.focus();
+
+    const drawerEl = drawerRef.current;
+    if (drawerEl && !drawerEl.contains(document.activeElement)) {
+      closeBtnRef.current?.focus();
+    }
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        setDrawerOpen(false);
-        menuButtonRef.current?.focus();
+        event.preventDefault();
+        onCloseDrawer();
+        lastTriggerRef.current?.focus();
+        return;
+      }
+
+      if (event.key === "Tab" && drawerEl) {
+        const focusables = getFocusableElements(drawerEl);
+        if (focusables.length === 0) {
+          event.preventDefault();
+          return;
+        }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     };
+
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [drawerOpen]);
+  }, [drawerOpen, modalSuspended, onCloseDrawer]);
 
-  const closeDrawer = () => {
-    setDrawerOpen(false);
-    menuButtonRef.current?.focus();
+  const handleTriggerDrawer = (trigger: HTMLElement | null) => {
+    lastTriggerRef.current = trigger;
+    onOpenDrawer(trigger);
   };
 
-  let statusBadgeClass = "status-badge status-badge--neutral";
+  const handleCloseDrawer = () => {
+    onCloseDrawer();
+    window.requestAnimationFrame(() => {
+      lastTriggerRef.current?.focus();
+    });
+  };
+
   let statusText = "Checking server";
   if (healthError) {
-    statusBadgeClass = "status-badge status-badge--caution";
-    statusText = "Server offline";
+    statusText = "Server unreachable";
   } else if (health) {
-    if (health.api_key_configured) {
-      statusBadgeClass = "status-badge status-badge--verified";
-      statusText = "Ready";
-    } else {
-      statusBadgeClass = "status-badge status-badge--caution";
-      statusText = "API key missing";
-    }
+    statusText = health.api_key_configured ? "Ready" : "API key missing";
   }
 
   return (
@@ -63,94 +120,137 @@ export function AppShell({
         Skip to main content
       </a>
 
+      <header className="top-bar">
+        <div className="top-bar__inner">
+          <button
+            type="button"
+            className="wordmark-btn"
+            onClick={onNewMeeting}
+            aria-label="Meeting Notes — Return to new note home"
+          >
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 20 20"
+              fill="none"
+              aria-hidden="true"
+            >
+              <circle cx="5.5" cy="5.5" r="2.2" fill="currentColor" />
+              <circle cx="14.5" cy="5.5" r="2.2" fill="currentColor" />
+              <circle cx="5.5" cy="14.5" r="2.2" fill="currentColor" />
+              <circle cx="14.5" cy="14.5" r="2.2" fill="currentColor" />
+            </svg>
+            <span className="wordmark-btn__text">Meeting Notes</span>
+          </button>
+
+          <nav className="top-nav" aria-label="Primary">
+            <button
+              type="button"
+              className="top-nav__link"
+              aria-current={activeView === "home" ? "page" : undefined}
+              onClick={onNewMeeting}
+            >
+              New note
+            </button>
+            <button
+              type="button"
+              className="top-nav__link tabular"
+              aria-expanded={drawerOpen}
+              aria-controls="history-drawer"
+              onClick={(e) => handleTriggerDrawer(e.currentTarget)}
+            >
+              History ({meetingCount})
+            </button>
+          </nav>
+
+          <div className="top-bar__right">
+            <button
+              type="button"
+              className="btn mobile-menu-btn"
+              aria-expanded={drawerOpen}
+              aria-controls="history-drawer"
+              onClick={(e) => handleTriggerDrawer(e.currentTarget)}
+            >
+              Menu
+            </button>
+
+            <span
+              className={`status-pill-outline status-pill-outline--${statusDotTone}`}
+              role="status"
+              aria-live="polite"
+            >
+              <span className="status-pill-outline__dot" aria-hidden="true" />
+              <span>{statusText}</span>
+            </span>
+          </div>
+        </div>
+      </header>
+
+      {healthError && (
+        <div className="top-notice-wrap">
+          <div className="notice-banner" role="alert">
+            {healthError}
+          </div>
+        </div>
+      )}
+
+      {!healthError && health && !health.api_key_configured && (
+        <div className="top-notice-wrap">
+          <div className="notice-banner" role="status">
+            GEMINI_API_KEY is not configured in .env. New processing requires an API key, while saved notes and exports remain available.
+          </div>
+        </div>
+      )}
+
+      <main id="main-content" className="workspace" tabIndex={-1}>
+        {children}
+      </main>
+
       {drawerOpen && (
         <button
           type="button"
-          className="rail-backdrop"
+          className="drawer-backdrop"
           aria-label="Close history drawer"
-          onClick={closeDrawer}
+          onClick={handleCloseDrawer}
         />
       )}
 
       <aside
-        id="history-rail"
-        className={`history-rail ${drawerOpen ? "history-rail--open" : ""}`}
-        aria-label="Meeting history"
+        ref={drawerRef}
+        id="history-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Saved meetings history"
+        aria-hidden={!drawerOpen}
+        className={`history-drawer ${drawerOpen ? "history-drawer--open" : ""}`}
       >
-        <div className="history-rail__header">
-          <span className="history-rail__brand">Meeting Notes</span>
+        <div className="history-drawer__header">
+          <h2 className="history-drawer__title">History</h2>
           <button
-            ref={closeButtonRef}
+            ref={closeBtnRef}
             type="button"
-            className="btn btn-ghost history-rail__close"
-            onClick={closeDrawer}
+            className="btn btn-ghost"
+            onClick={handleCloseDrawer}
           >
             Close
           </button>
         </div>
 
-        <div
-          className="history-rail__slot"
-          onClick={(event) => {
-            const target = event.target as HTMLElement;
-            if (drawerOpen && target.closest(".history-item__select")) {
-              setDrawerOpen(false);
-            }
-          }}
-        >
-          {sidebar}
+        <div className="history-drawer__quick-nav">
+          <button
+            type="button"
+            className="btn btn-primary history-drawer__new-btn"
+            onClick={() => {
+              onCloseDrawer();
+              onNewMeeting();
+            }}
+          >
+            Start a new note
+          </button>
         </div>
+
+        <div className="history-drawer__body">{drawerContent}</div>
       </aside>
-
-      <div className="app-main-col">
-        <header className="top-bar">
-          <div className="top-bar__left">
-            <button
-              ref={menuButtonRef}
-              type="button"
-              className="btn mobile-menu-btn"
-              aria-expanded={drawerOpen}
-              aria-controls="history-rail"
-              onClick={() => setDrawerOpen((prev) => !prev)}
-            >
-              History
-            </button>
-
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => {
-                setDrawerOpen(false);
-                onNewMeeting();
-              }}
-            >
-              New meeting
-            </button>
-          </div>
-
-          <div className="top-bar__right">
-            <span className={statusBadgeClass} role="status" aria-live="polite">
-              {statusText}
-            </span>
-          </div>
-        </header>
-
-        {healthError && (
-          <div className="notice-banner" role="alert">
-            {healthError}
-          </div>
-        )}
-
-        {!healthError && health && !health.api_key_configured && (
-          <div className="notice-banner" role="status">
-            GEMINI_API_KEY is not configured in .env. New processing requires an API key, while saved meetings and exports remain available.
-          </div>
-        )}
-
-        <main id="main-content" className="workspace" tabIndex={-1}>
-          {children}
-        </main>
-      </div>
     </div>
   );
 }

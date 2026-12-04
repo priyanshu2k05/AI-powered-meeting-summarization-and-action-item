@@ -173,6 +173,7 @@
 - [x] Phase R3: Meeting list, ingest workflow & job polling
 - [x] Phase R4: Analysis detail, inline action-item editing & exports
 - [x] Phase R5: End-to-end verification, polish & docs
+- [x] Phase R6: Visual redesign (sage-ivory editorial theme, hero & drawer nav)
 
 ### Phase R0 — Feasibility, Plan & Design (2026-12-03)
 - Created `feature/react-ui` branch off `master` (`ae085a9`, `v1.0`).
@@ -211,3 +212,9 @@
 - Updated `README.md` with React + FastAPI dev/prod setup, test instructions, and architecture/structure notes alongside the preserved Streamlit (`app/main.py`) fallback.
 - Ran full regression & live E2E checks: `npm.cmd run build` (`368ms`), `node --test` (`6 pass`), offline Python suite (`48` core + `7` FastAPI API + `2` Streamlit UI = `57 passed`), live Uvicorn + Gemini HTTP E2E flow (`GET /`, `/api/health`, `/api/jobs/text`, `evidence_span`, `PUT` edit preserving `grounded=True`, PDF/MD export, `DELETE`), and secret/diff scan (`0` secrets, `0` changes in `src/` or `app/`).
 - Live visual inspection via Chrome DevTools MCP remains NOT RUN (remote debugging `DevToolsActivePort` was unavailable on the host).
+
+### Phase R6 — Visual Redesign (`frontend/` Only, 2026-12-04)
+- Replaced design plan (`docs/UI_DESIGN.md`) and logged `D-019`: Pale Sage Ivory (`#E5E8CE`) canvas, Muted Forest Sage (`#789575`) decorative display/circles, Soft Meadow Ivory (`#F4F6E8`) panels, Mist Sage Tint (`#D6DEC4`) transcript pane, Warm Amber Wash (`#F5E2B2`) evidence highlights, Deep Forest Ink (`#1A2B1D`), Pine Slate (`#3B4D3D`), Moss Border (`#556854`), Canopy Green (`#1D5E2A`), Harvest Amber (`#8A4500`), Pebble Slate (`#434E44`).
+- Added `scripts/check_contrast.py` verifying all 20 UI/text/border/focus pairs pass WCAG AA (`11.91:1`, `13.64:1`, `10.73:1`, `11.66:1`, etc., while `#789575` on `#E5E8CE` at `2.64:1` is confined strictly to `aria-hidden` display text and decorative circles).
+- Replaced `@fontsource/bitter` with `@fontsource/anton` (`5.3.0`) + `@fontsource/ibm-plex-sans` (`5.3.0`); replaced persistent left sidebar with top bar + focus-trapped slide-over `History` drawer; added `HeroSection.tsx` (`CLEARER` / `MEETINGS` + original SVG stylized transcript card + 3 circular badges), accessible drag-and-drop `IntakeSheet` drop zone + file chip, `RecentNotes.tsx`, pill filters/badges, and Export pill menu (`server/`, `src/`, `app/` completely untouched).
+- Verified: `npm.cmd run build` (`402ms`), `node --test` (`8/8`), `scripts/check_contrast.py` (`20/20 PASS`), `57` Python tests (`48` core + `9` API/UI), and `frontend/dist` scan (`20` React/SVG XML namespace/react.dev error strings, `0` external asset URLs, `0` `AIza`, `2` UI label occurrences of `"GEMINI_API_KEY"`). Live visual appearance is NOT VISUALLY VERIFIED yet (awaiting user screenshots).
