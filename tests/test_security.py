@@ -614,3 +614,244 @@ def test_built_frontend_dist_is_compatible_with_strict_csp() -> None:
             cleaned = url.strip().strip("'\"")
             assert not cleaned.lower().startswith("data:"), f"data: URL blocked by CSP in {css_file.name}: {cleaned}"
             assert not cleaned.lower().startswith(("http://", "https://")), f"External URL blocked by CSP: {cleaned}"
+
+
+def test_render_proxy_https_csrf_cookie_and_hsts(tmp_path: Path) -> None:
+    """Behind Render's HTTPS proxy, browser sends https Origin/X-Forwarded-Proto while app sees http."""
+    db_path = tmp_path / "proxy.db"
+    cfg = ServerConfig(
+        app_env="production",
+        app_passcode="proxy-pass-9876",
+        session_secret="proxy-secret",
+        trusted_proxy_hops=1,
+    )
+    app = create_app(
+        settings=_make_settings(tmp_path),
+        server_config=cfg,
+        db_path=db_path,
+        pipeline_factory=lambda _s, d: _StubPipeline(d),
+    )
+    client = TestClient(app, base_url="http://example.onrender.com")
+
+    # Proxied HTTPS login: Origin scheme is https while Uvicorn sees http -> compares host only -> PASS
+    ok_login = client.post(
+        "/api/auth/login",
+        json={"passcode": "proxy-pass-9876"},
+        headers={
+            "Host": "example.onrender.com",
+            "Origin": "https://example.onrender.com",
+            "X-Forwarded-Proto": "https",
+        },
+    )
+    assert ok_login.status_code == 200
+    set_cookie = ok_login.headers.get("set-cookie", "")
+    assert "HttpOnly" in set_cookie
+    assert "Secure" in set_cookie
+    assert ok_login.headers.get("strict-transport-security") == "max-age=31536000; includeSubDomains"
+    # Render terminates TLS at its edge proxy and forwards Cookie over plain HTTP to uvicorn.
+    proxied_cookie = f"{AUTH_COOKIE_NAME}={ok_login.cookies[AUTH_COOKIE_NAME]}"
+
+    # Proxied HTTPS POST with matching host passes CSRF even across scheme mismatch
+    ok_post = client.post(
+        "/api/jobs/text",
+        json={"text": "Alice: Proxied submission works."},
+        headers={
+            "Host": "example.onrender.com",
+            "Origin": "https://example.onrender.com",
+            "X-Forwarded-Proto": "https",
+            "Cookie": proxied_cookie,
+        },
+    )
+    assert ok_post.status_code == 202
+
+    # Plain HTTP (no X-Forwarded-Proto: https) omits Secure flag and HSTS
+    http_client = TestClient(app, base_url="http://127.0.0.1:8000")
+    http_login = http_client.post("/api/auth/login", json={"passcode": "proxy-pass-9876"})
+    assert http_login.status_code == 200
+    assert "Secure" not in http_login.headers.get("set-cookie", "")
+    assert "strict-transport-security" not in http_login.headers
+
+    # Mismatched Origin host rejected with 403 csrf_rejected even over X-Forwarded-Proto: https
+    bad_origin = client.post(
+        "/api/jobs/text",
+        json={"text": "Alice: evil"},
+        headers={
+            "Host": "example.onrender.com",
+            "Origin": "https://evil.onrender.com",
+            "X-Forwarded-Proto": "https",
+            "Cookie": proxied_cookie,
+        },
+    )
+    assert bad_origin.status_code == 403
+    assert bad_origin.json()["code"] == "csrf_rejected"
+
+    # Mismatched Referer host rejected; matching Referer host accepted
+    bad_ref = client.post(
+        "/api/jobs/text",
+        json={"text": "Alice: evil ref"},
+        headers={
+            "Host": "example.onrender.com",
+            "Referer": "https://attacker.example/form",
+            "X-Forwarded-Proto": "https",
+            "Cookie": proxied_cookie,
+        },
+    )
+    assert bad_ref.status_code == 403
+    good_ref = client.post(
+        "/api/jobs/text",
+        json={"text": "Alice: good ref"},
+        headers={
+            "Host": "example.onrender.com",
+            "Referer": "https://example.onrender.com/meetings/1",
+            "X-Forwarded-Proto": "https",
+            "Cookie": proxied_cookie,
+        },
+    )
+    assert good_ref.status_code == 202
+
+
+def test_uvicorn_no_proxy_headers_preserves_security_xff(tmp_path: Path) -> None:
+    """Uvicorn ProxyHeadersMiddleware must stay disabled so security.py resolves XFF hops."""
+    import uvicorn
+    from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
+
+    cfg = ServerConfig(app_env="production", allow_open_access=True, trusted_proxy_hops=1)
+    app = create_app(settings=_make_settings(tmp_path), server_config=cfg, db_path=tmp_path / "xff.db")
+
+    uvi_cfg = uvicorn.Config(app, host="127.0.0.1", port=0, proxy_headers=False)
+    built = uvi_cfg.build_middleware_stack() if hasattr(uvi_cfg, "build_middleware_stack") else None
+    assert not isinstance(built, ProxyHeadersMiddleware)
+    app_py_text = (PROJECT_ROOT / "server" / "app.py").read_text(encoding="utf-8")
+    assert "proxy_headers=False" in app_py_text
+
+    # Confirm security.py takes the client IP TRUSTED_PROXY_HOPS from the right, not leftmost spoof
+    from server.security import resolve_client_ip
+    from starlette.requests import Request
+
+    scope = {
+        "type": "http",
+        "method": "GET",
+        "path": "/api/health",
+        "headers": [(b"x-forwarded-for", b"1.1.1.1, 203.0.113.9, 10.0.0.2")],
+        "client": ("127.0.0.1", 12345),
+    }
+    assert resolve_client_ip(Request(scope), trusted_proxy_hops=1) == "10.0.0.2"
+    assert resolve_client_ip(Request(scope), trusted_proxy_hops=2) == "203.0.113.9"
+
+
+def test_login_lockout_defaults_env_reset_and_ip_isolation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Verify exact LOGIN_* defaults (5 attempts / 300s / 300s), env overrides, reset, and per-IP buckets."""
+    for var in (
+        "LOGIN_MAX_ATTEMPTS",
+        "LOGIN_WINDOW_SECONDS",
+        "LOGIN_LOCKOUT_SECONDS",
+        "RATE_LIMIT_LOGIN_MAX_ATTEMPTS",
+        "RATE_LIMIT_LOGIN_WINDOW_SECONDS",
+        "RATE_LIMIT_LOGIN_LOCKOUT_SECONDS",
+    ):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("APP_ENV", "development")
+
+    default_cfg = load_server_config()
+    assert default_cfg.rate_limit_login_max_attempts == 5
+    assert default_cfg.rate_limit_login_window_seconds == 300
+    assert default_cfg.rate_limit_login_lockout_seconds == 300
+
+    monkeypatch.setenv("LOGIN_MAX_ATTEMPTS", "7")
+    monkeypatch.setenv("LOGIN_WINDOW_SECONDS", "120")
+    monkeypatch.setenv("LOGIN_LOCKOUT_SECONDS", "600")
+    custom_cfg = load_server_config()
+    assert custom_cfg.rate_limit_login_max_attempts == 7
+    assert custom_cfg.rate_limit_login_window_seconds == 120
+    assert custom_cfg.rate_limit_login_lockout_seconds == 600
+
+    # End-to-end lockout isolation across client IPs and counter reset on success
+    db_path = tmp_path / "lockout.db"
+    cfg = ServerConfig(
+        app_env="production",
+        app_passcode="right-pass-5555",
+        session_secret="lockout-secret",
+        trusted_proxy_hops=1,
+    )
+    app = create_app(settings=_make_settings(tmp_path), server_config=cfg, db_path=db_path)
+    client = TestClient(app)
+
+    # IP-A fails 5 times -> locked out on 6th attempt
+    for _ in range(5):
+        r = client.post(
+            "/api/auth/login",
+            json={"passcode": "wrong"},
+            headers={"X-Forwarded-For": "198.51.100.10"},
+        )
+        assert r.status_code == 401
+    locked = client.post(
+        "/api/auth/login",
+        json={"passcode": "right-pass-5555"},
+        headers={"X-Forwarded-For": "198.51.100.10"},
+    )
+    assert locked.status_code == 429
+    assert locked.json()["code"] == "rate_limited"
+
+    # IP-B is unaffected and succeeds immediately
+    ip_b = client.post(
+        "/api/auth/login",
+        json={"passcode": "right-pass-5555"},
+        headers={"X-Forwarded-For": "198.51.100.20"},
+    )
+    assert ip_b.status_code == 200
+
+    # Shared-bucket check: if TRUSTED_PROXY_HOPS=1 behind a 2-hop proxy tail ("..., 10.0.0.1"),
+    # all users trailing that same internal proxy hop share the "10.0.0.1" bucket (calibrated in D5).
+    for _ in range(5):
+        assert (
+            client.post(
+                "/api/auth/login",
+                json={"passcode": "wrong"},
+                headers={"X-Forwarded-For": "198.51.100.40, 10.0.0.1"},
+            ).status_code
+            == 401
+        )
+    shared_bucket = client.post(
+        "/api/auth/login",
+        json={"passcode": "right-pass-5555"},
+        headers={"X-Forwarded-For": "198.51.100.41, 10.0.0.1"},
+    )
+    assert shared_bucket.status_code == 429
+
+    # IP-C fails 4 times, succeeds once (resets counter), then fails 4 more times without lockout
+    for _ in range(4):
+        assert (
+            client.post(
+                "/api/auth/login",
+                json={"passcode": "wrong"},
+                headers={"X-Forwarded-For": "198.51.100.30"},
+            ).status_code
+            == 401
+        )
+    assert (
+        client.post(
+            "/api/auth/login",
+            json={"passcode": "right-pass-5555"},
+            headers={"X-Forwarded-For": "198.51.100.30"},
+        ).status_code
+        == 200
+    )
+    for _ in range(4):
+        assert (
+            client.post(
+                "/api/auth/login",
+                json={"passcode": "wrong"},
+                headers={"X-Forwarded-For": "198.51.100.30"},
+            ).status_code
+            == 401
+        )
+    assert (
+        client.post(
+            "/api/auth/login",
+            json={"passcode": "right-pass-5555"},
+            headers={"X-Forwarded-For": "198.51.100.30"},
+        ).status_code
+        == 200
+    )

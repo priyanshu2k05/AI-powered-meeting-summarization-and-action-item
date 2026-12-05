@@ -129,12 +129,18 @@ def resolve_client_ip(request: Request, *, trusted_proxy_hops: int = 1) -> str:
 
 
 def verify_same_origin_csrf(request: Request) -> None:
-    """Enforce Origin/Referer/Host same-origin check on state-changing requests."""
+    """Enforce Origin/Referer/Host same-origin check on state-changing requests.
+
+    Compares only the host/netloc (never URL scheme), because TLS terminates at
+    Render's proxy so browser `Origin` uses `https://` while the app sees `http`.
+    """
     if request.method.upper() not in {"POST", "PUT", "DELETE"}:
         return
 
     app_host = request.headers.get("host", "").strip().lower()
-    if not app_host:
+    forwarded_host = request.headers.get("x-forwarded-host", "").split(",")[0].strip().lower()
+    allowed_hosts = {h for h in (app_host, forwarded_host) if h}
+    if not allowed_hosts:
         raise ApiError(403, "csrf_rejected", "Missing Host header on state-changing request.")
 
     sec_fetch_site = request.headers.get("sec-fetch-site", "").strip().lower()
@@ -144,14 +150,14 @@ def verify_same_origin_csrf(request: Request) -> None:
     origin = request.headers.get("origin", "").strip()
     if origin:
         origin_host = urlparse(origin).netloc.lower()
-        if not origin_host or origin_host != app_host:
+        if not origin_host or origin_host not in allowed_hosts:
             raise ApiError(403, "csrf_rejected", "Request origin does not match application host.")
         return
 
     referer = request.headers.get("referer", "").strip()
     if referer:
         referer_host = urlparse(referer).netloc.lower()
-        if not referer_host or referer_host != app_host:
+        if not referer_host or referer_host not in allowed_hosts:
             raise ApiError(403, "csrf_rejected", "Request referer does not match application host.")
 
 

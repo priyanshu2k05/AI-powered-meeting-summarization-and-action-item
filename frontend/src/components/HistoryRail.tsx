@@ -1,4 +1,5 @@
 import type { MeetingSummaryRow } from "../types/api";
+import { canDeleteMeeting } from "../utils/auth";
 import { formatShortDate } from "../utils/format";
 import "./HistoryRail.css";
 
@@ -99,7 +100,7 @@ export function HistoryRail({
                       {meeting.source_type}
                     </span>
                   </button>
-                  {!demoReadOnly && (
+                  {canDeleteMeeting(demoReadOnly) && (
                     <button
                       type="button"
                       className="history-item__delete"

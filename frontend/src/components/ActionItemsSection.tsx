@@ -5,6 +5,7 @@ import type {
   EvidenceSpan,
   PriorityLevel,
 } from "../types/api";
+import { canEditOrAddActionItem } from "../utils/auth";
 import {
   filterActionItems,
   needsVerification,
@@ -227,7 +228,7 @@ export function ActionItemsSection({
     <div className="action-items-section">
       <div className="action-items-header">
         <h2>Action Items</h2>
-        {!demoReadOnly && (
+        {canEditOrAddActionItem(demoReadOnly) && (
           <button
             type="button"
             className="btn"
@@ -586,7 +587,7 @@ export function ActionItemsSection({
                           </span>
                         )}
 
-                        {!demoReadOnly && (
+                        {canEditOrAddActionItem(demoReadOnly) && (
                           <>
                             <button
                               type="button"

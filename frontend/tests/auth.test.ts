@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import test from "node:test";
 import {
+  canDeleteMeeting,
+  canEditOrAddActionItem,
   formatAuthError,
+  getIntakeWriteControls,
   isUnauthorizedError,
   isWriteBlocked,
   shouldShowLoginScreen,
@@ -45,7 +50,7 @@ test("isUnauthorizedError detects HTTP 401 errors reliably", () => {
   assert.equal(isUnauthorizedError(null), false);
 });
 
-test("isWriteBlocked and formatAuthError return accurate state and user copy", () => {
+test("DEMO_READONLY disables every write control helper across Intake, Action Items, and History", () => {
   assert.equal(isWriteBlocked(null), false);
   assert.equal(
     isWriteBlocked({
@@ -56,6 +61,52 @@ test("isWriteBlocked and formatAuthError return accurate state and user copy", (
     }),
     true
   );
+
+  // Action items + Delete gated cleanly
+  assert.equal(canEditOrAddActionItem(false), true);
+  assert.equal(canEditOrAddActionItem(true), false);
+  assert.equal(canDeleteMeeting(false), true);
+  assert.equal(canDeleteMeeting(true), false);
+
+  // Intake inputs and submit disabled in DEMO_READONLY even when API key + payload ready
+  assert.deepEqual(
+    getIntakeWriteControls({
+      demoReadOnly: true,
+      healthError: null,
+      apiKeyConfigured: true,
+      isJobActive: false,
+      isReadyToSubmit: true,
+    }),
+    { inputsDisabled: true, submitDisabled: true }
+  );
+
+  assert.deepEqual(
+    getIntakeWriteControls({
+      demoReadOnly: false,
+      healthError: null,
+      apiKeyConfigured: true,
+      isJobActive: false,
+      isReadyToSubmit: true,
+    }),
+    { inputsDisabled: false, submitDisabled: false }
+  );
+
+  // Confirm every modified write component actually imports & invokes these helpers
+  const intakeSrc = readFileSync(
+    join(import.meta.dirname, "../src/components/IntakeSheet.tsx"),
+    "utf8"
+  );
+  const actionsSrc = readFileSync(
+    join(import.meta.dirname, "../src/components/ActionItemsSection.tsx"),
+    "utf8"
+  );
+  const historySrc = readFileSync(
+    join(import.meta.dirname, "../src/components/HistoryRail.tsx"),
+    "utf8"
+  );
+  assert.ok(intakeSrc.includes("getIntakeWriteControls"));
+  assert.ok(actionsSrc.includes("canEditOrAddActionItem(demoReadOnly)"));
+  assert.ok(historySrc.includes("canDeleteMeeting(demoReadOnly)"));
 
   assert.equal(
     formatAuthError({ status: 401, code: "invalid_passcode", message: "Invalid passcode." }, "fallback"),

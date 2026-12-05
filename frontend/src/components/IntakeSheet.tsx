@@ -1,6 +1,7 @@
 import { useRef, useState, type DragEvent, type FormEvent } from "react";
 import type { HealthResponse, JobStage, JobStatusResponse } from "../types/api";
 import { formatFileSize } from "../utils/format";
+import { getIntakeWriteControls } from "../utils/auth";
 import { extractDroppedFile } from "../utils/uiHelpers";
 import {
   SUPPORTED_AUDIO_EXTENSIONS,
@@ -141,7 +142,7 @@ export function IntakeSheet({
   const handleAudioDrop = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     setAudioDragOver(false);
-    if (isJobActive) {
+    if (inputsDisabled) {
       return;
     }
     const dropped = extractDroppedFile(event.dataTransfer.files);
@@ -153,7 +154,7 @@ export function IntakeSheet({
   const handleTranscriptDrop = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     setTranscriptDragOver(false);
-    if (isJobActive) {
+    if (inputsDisabled) {
       return;
     }
     const dropped = extractDroppedFile(event.dataTransfer.files);
@@ -171,6 +172,14 @@ export function IntakeSheet({
   } else {
     isReadyToSubmit = pastedText.trim().length > 0;
   }
+
+  const { inputsDisabled, submitDisabled } = getIntakeWriteControls({
+    demoReadOnly,
+    healthError,
+    apiKeyConfigured: Boolean(health?.api_key_configured),
+    isJobActive,
+    isReadyToSubmit,
+  });
 
   const handleFormSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -275,14 +284,14 @@ export function IntakeSheet({
             <div
               className={`drop-zone-wrap ${
                 audioDragOver ? "drop-zone-wrap--active" : ""
-              } ${isJobActive ? "drop-zone-wrap--disabled" : ""}`}
+              } ${inputsDisabled ? "drop-zone-wrap--disabled" : ""}`}
               onDragEnter={(e) => {
                 e.preventDefault();
-                if (!isJobActive) setAudioDragOver(true);
+                if (!inputsDisabled) setAudioDragOver(true);
               }}
               onDragOver={(e) => {
                 e.preventDefault();
-                if (!isJobActive) setAudioDragOver(true);
+                if (!inputsDisabled) setAudioDragOver(true);
               }}
               onDragLeave={(e) => {
                 e.preventDefault();
@@ -296,7 +305,7 @@ export function IntakeSheet({
                 type="file"
                 className="sr-only drop-zone__native-input"
                 accept={`${SUPPORTED_AUDIO_EXTENSIONS.join(",")},audio/*`}
-                disabled={isJobActive}
+                disabled={inputsDisabled}
                 onChange={(event) =>
                   handleAudioChange(event.target.files?.[0] ?? null)
                 }
@@ -340,7 +349,7 @@ export function IntakeSheet({
                 <button
                   type="button"
                   className="btn btn-sm-pill"
-                  disabled={isJobActive}
+                  disabled={inputsDisabled}
                   aria-label={`Remove ${audioFile.name}`}
                   onClick={() => handleAudioChange(null)}
                 >
@@ -362,14 +371,14 @@ export function IntakeSheet({
             <div
               className={`drop-zone-wrap ${
                 transcriptDragOver ? "drop-zone-wrap--active" : ""
-              } ${isJobActive ? "drop-zone-wrap--disabled" : ""}`}
+              } ${inputsDisabled ? "drop-zone-wrap--disabled" : ""}`}
               onDragEnter={(e) => {
                 e.preventDefault();
-                if (!isJobActive) setTranscriptDragOver(true);
+                if (!inputsDisabled) setTranscriptDragOver(true);
               }}
               onDragOver={(e) => {
                 e.preventDefault();
-                if (!isJobActive) setTranscriptDragOver(true);
+                if (!inputsDisabled) setTranscriptDragOver(true);
               }}
               onDragLeave={(e) => {
                 e.preventDefault();
@@ -383,7 +392,7 @@ export function IntakeSheet({
                 type="file"
                 className="sr-only drop-zone__native-input"
                 accept=".txt,.vtt,.srt,text/plain,text/vtt"
-                disabled={isJobActive}
+                disabled={inputsDisabled}
                 onChange={(event) =>
                   void handleTranscriptChange(event.target.files?.[0] ?? null)
                 }
@@ -426,7 +435,7 @@ export function IntakeSheet({
                 <button
                   type="button"
                   className="btn btn-sm-pill"
-                  disabled={isJobActive}
+                  disabled={inputsDisabled}
                   aria-label={`Remove ${transcriptFile.name}`}
                   onClick={() => void handleTranscriptChange(null)}
                 >
@@ -467,7 +476,7 @@ export function IntakeSheet({
                 className="intake-text-input"
                 placeholder="e.g., Weekly sprint sync"
                 value={pastedLabel}
-                disabled={isJobActive}
+                disabled={inputsDisabled}
                 onChange={(event) => {
                   onClearError();
                   setPastedLabel(event.target.value);
@@ -490,7 +499,7 @@ export function IntakeSheet({
                 className="intake-textarea"
                 placeholder="Priya: Let's launch the beta on July 10.&#10;Rahul: I'll fix the login bug by Wednesday."
                 value={pastedText}
-                disabled={isJobActive}
+                disabled={inputsDisabled}
                 onChange={(event) => {
                   onClearError();
                   setPastedText(event.target.value);
@@ -551,7 +560,7 @@ export function IntakeSheet({
           <button
             type="submit"
             className="btn btn-primary"
-            disabled={!canCallApi || isJobActive || !isReadyToSubmit}
+            disabled={submitDisabled}
           >
             {isJobActive
               ? "Processing..."

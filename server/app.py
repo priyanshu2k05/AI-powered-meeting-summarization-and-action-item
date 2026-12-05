@@ -170,4 +170,5 @@ if __name__ == "__main__":
         app,
         host=runtime_cfg.host,
         port=runtime_cfg.port,
+        proxy_headers=False,
     )

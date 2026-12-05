@@ -6,6 +6,14 @@ export interface HttpStatusCarrier {
   message?: string;
 }
 
+export interface IntakeWriteFlags {
+  demoReadOnly: boolean;
+  healthError: string | null;
+  apiKeyConfigured: boolean;
+  isJobActive: boolean;
+  isReadyToSubmit: boolean;
+}
+
 export function isUnauthorizedError(error: unknown): boolean {
   if (!error || typeof error !== "object") {
     return false;
@@ -25,6 +33,27 @@ export function shouldShowLoginScreen(
 
 export function isWriteBlocked(authStatus: AuthStatusResponse | null): boolean {
   return Boolean(authStatus?.demo_readonly);
+}
+
+export function canEditOrAddActionItem(demoReadOnly: boolean): boolean {
+  return !demoReadOnly;
+}
+
+export function canDeleteMeeting(demoReadOnly: boolean): boolean {
+  return !demoReadOnly;
+}
+
+export function getIntakeWriteControls(flags: IntakeWriteFlags): {
+  inputsDisabled: boolean;
+  submitDisabled: boolean;
+} {
+  const inputsDisabled = flags.isJobActive || flags.demoReadOnly;
+  const canCallApi =
+    !flags.demoReadOnly && !flags.healthError && flags.apiKeyConfigured;
+  return {
+    inputsDisabled,
+    submitDisabled: !canCallApi || flags.isJobActive || !flags.isReadyToSubmit,
+  };
 }
 
 export function formatAuthError(error: unknown, fallback: string): string {

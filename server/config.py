@@ -53,7 +53,7 @@ class ServerConfig:
     rate_limit_job_max: int = 10
     rate_limit_job_window_seconds: int = 3600
     rate_limit_login_max_attempts: int = 5
-    rate_limit_login_window_seconds: int = 60
+    rate_limit_login_window_seconds: int = 300
     rate_limit_login_lockout_seconds: int = 300
     trusted_proxy_hops: int = 1
     csp_mode: CspMode = "enforce"
@@ -136,20 +136,20 @@ def load_server_config(*, enforce_startup_guards: bool = True) -> ServerConfig:
             minimum=1,
         ),
         rate_limit_login_max_attempts=_parse_int(
-            "RATE_LIMIT_LOGIN_MAX_ATTEMPTS",
-            os.getenv("RATE_LIMIT_LOGIN_MAX_ATTEMPTS"),
+            "LOGIN_MAX_ATTEMPTS",
+            os.getenv("LOGIN_MAX_ATTEMPTS") or os.getenv("RATE_LIMIT_LOGIN_MAX_ATTEMPTS"),
             default=5,
             minimum=1,
         ),
         rate_limit_login_window_seconds=_parse_int(
-            "RATE_LIMIT_LOGIN_WINDOW_SECONDS",
-            os.getenv("RATE_LIMIT_LOGIN_WINDOW_SECONDS"),
-            default=60,
+            "LOGIN_WINDOW_SECONDS",
+            os.getenv("LOGIN_WINDOW_SECONDS") or os.getenv("RATE_LIMIT_LOGIN_WINDOW_SECONDS"),
+            default=300,
             minimum=1,
         ),
         rate_limit_login_lockout_seconds=_parse_int(
-            "RATE_LIMIT_LOGIN_LOCKOUT_SECONDS",
-            os.getenv("RATE_LIMIT_LOGIN_LOCKOUT_SECONDS"),
+            "LOGIN_LOCKOUT_SECONDS",
+            os.getenv("LOGIN_LOCKOUT_SECONDS") or os.getenv("RATE_LIMIT_LOGIN_LOCKOUT_SECONDS"),
             default=300,
             minimum=1,
         ),
