@@ -223,7 +223,7 @@
 
 ### Phase Checklist
 - [x] Phase D0: Audit and plan (`docs/DEPLOYMENT_PLAN.md`, `docs/TEST_PLAN.md`)
-- [ ] Phase D1: Baseline verification & split `requirements.txt` / `requirements-dev.txt`
+- [x] Phase D1: Baseline verification & split `requirements.txt` / `requirements-dev.txt`
 - [ ] Phase D2: Production hardening (`server/` & `frontend/` auth, rate limits, headers, startup)
 - [ ] Phase D3: Render packaging (`Dockerfile`, `.dockerignore`, `render.yaml`, `scripts/smoke_test.py`, `docs/DEPLOY_RENDER.md`)
 - [ ] Phase D4: Evaluation & full testing campaign (`eval/cases_extra/`, WER, latency, chunking, robustness, `docs/RESULTS_PACK.md`)
@@ -234,3 +234,9 @@
 - Re-verified official Render documentation (`render.com/docs/free`, `web-services`, `docker`, `python-version`, `blueprint-spec`, `how-render-handles-ddos-attacks`) and Gemini API Terms (`ai.google.dev/terms`).
 - Audited `requirements.txt` (64 lines mixing `pytest`, `streamlit`, `pandas`, `pyarrow`, and Windows-only `colorama==0.4.6`) and recorded `D-020` choosing a multi-stage `Dockerfile` (`node:24-slim` + `python:3.14-slim`, single Uvicorn worker).
 - Created `docs/DEPLOYMENT_PLAN.md` (15-row risk & mitigation table) and `docs/TEST_PLAN.md` (20-row verification matrix and 150-call Gemini API budget allocation). No application code modified; 0 live Gemini API calls used.
+
+### Phase D1 — Baseline Verification & Requirements Split (2026-12-05)
+- **Doc Fixes:** Replaced unverified 30s Render edge timeout note in `docs/DEPLOYMENT_PLAN.md` with verbatim Render quotes (100-minute HTTP response limit from `render-vs-heroku-comparison` / `why-does-my-render-app-time-out-after-30-seconds`; `750 Free instance hours`, `0.1 CPU / 512 MB RAM`, 15-min idle spin-down, ~1-min spin-up, ephemeral filesystem from `render.com/docs/free`; `X-Forwarded-Proto` marked UNVERIFIED). Updated `docs/TEST_PLAN.md` real-audio budget for up to 5 files (`0–30` calls, total `66–98 / 150`).
+- **Environment Recorded:** Windows `10.0.26300.0`, Python `3.14.7`, Node `v24.19.0`, `npm.cmd` `11.17.0`, `Docker not installed`.
+- **Requirements Split (`D-021`):** Split `requirements.txt` (37 runtime-only pinned packages, zero `colorama`/dev/Streamlit) and `requirements-dev.txt` (`-r requirements.txt` + 27 dev/test/Streamlit packages with `colorama==0.4.6; sys_platform == "win32"`). Verified clean runtime-only venv booted `server.app:app` (`/api/health` `200 OK`) and clean dev venv passed `57 passed, 2 deselected in 11.30s`.
+- **Suites, Audits, Coverage & Memory:** Core pytest `48 passed, 2 deselected`, API+UI pytest `9 passed` (`57` total), Node frontend tests `8/8`, `tsc --noEmit` exit `0`, `vite build` (`419ms`, 45 modules), `compileall` exit `0`, `scripts/check_contrast.py` `20/20`, `npm audit` `0` vulnerabilities, `pip-audit` `No known vulnerabilities found` (runtime & dev), `pyflakes` `5` unused imports (`src/`/`scripts/` untouched), pure-Python `coverage --timid` `87%` (`2098` stmts, `283` missed across `src/` & `server/`), secret scan (`0` real keys / external URLs), `npm ci` clean (`added 27 packages in 3s`), and `Get-Process` server memory (`119.92 MB` idle, `120.55 MB` after list, `132.79 MB` after `52,881`-byte PDF export; all `< 300 MB`). `0` live Gemini calls used.
