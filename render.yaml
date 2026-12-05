@@ -3,6 +3,7 @@ services:
   - type: web
     runtime: docker
     name: clearer-meetings
+    branch: deploy/render
     plan: free
     autoDeployTrigger: "off"
     healthCheckPath: /api/health
