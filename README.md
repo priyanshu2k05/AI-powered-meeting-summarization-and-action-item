@@ -122,11 +122,11 @@ Verified on **Windows 11** with **Python 3.14.7** and **Node.js v24.19.0**.
 ## How to Run Tests
 
 ### Offline Unit, API & Frontend Tests (No API Calls)
-Requires `requirements-dev.txt` installed (`55` offline Python tests = `48` core + `7` FastAPI API):
+Requires `requirements-dev.txt` installed (`65` offline Python tests = `48` core + `7` FastAPI API + `10` D2/proxy/lockout security):
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -v -m "not integration"
 ```
-Frontend TypeScript check, Vite build & Node unit tests (`8` tests):
+Frontend TypeScript check, Vite build & Node unit tests (`11` tests):
 ```powershell
 cd frontend
 npm.cmd run build
@@ -158,18 +158,33 @@ The frozen 5-case synthetic evaluation suite lives in `eval/` (see `eval/README.
 
 ---
 
+## Deploying to Render (Free Tier)
+
+The project includes a multi-stage `Dockerfile` (`node:24-slim` + `python:3.14-slim`), `.dockerignore`, and a `render.yaml` Blueprint (`runtime: docker`, `plan: free`, `autoDeployTrigger: "off"`, `/api/health` readiness check).
+
+- Never commit real/private audio files: keep them in gitignored `samples/real/` or `eval/real/` (`samples/sample_meeting.ext.mpeg` is the synthetic tracked sample).
+- Store `GEMINI_API_KEY` and `APP_PASSCODE` only as Render Dashboard secret environment variables (`SESSION_SECRET` is auto-generated).
+- After deployment, verify the public URL with `scripts/smoke_test.py` (`SMOKE_PASSCODE` in env, never printed).
+
+See [docs/DEPLOY_RENDER.md](docs/DEPLOY_RENDER.md) for full push, Blueprint setup, cold-start, log inspection, and key-rotation steps.
+
+---
+
 ## Project Structure
 
 ```text
 .
-├── .env.example                 # Environment variable placeholders
-├── .gitignore                   # Excludes .env, .venv, caches, data/*.db, eval_runs, frontend/dist, etc.
+├── .dockerignore                # Keeps container lean; excludes .env, data/, samples/real/, tests/
+├── .env.example                 # Environment variable placeholders (never commit .env)
+├── .gitignore                   # Excludes .env, .venv, caches, data/* (except .gitkeep), samples/real/, eval/real/, frontend/dist
+├── Dockerfile                   # Multi-stage build (node:24-slim -> python:3.14-slim, non-root, --workers 1 --no-proxy-headers)
+├── render.yaml                  # Render Free Tier Docker Blueprint (manual deploy trigger)
 ├── pytest.ini                   # Pytest config & integration marker
 ├── requirements.txt             # Pinned runtime-only Python dependencies
 ├── requirements-dev.txt         # Dev & testing Python dependencies (-r requirements.txt + pytest/httpx/coverage/pyflakes)
 ├── README.md                    # Project documentation
 ├── CONTEXT.md                   # Architecture, schemas, and constraints memory
-├── DECISIONS.md                 # Engineering decisions log (D-001..D-022)
+├── DECISIONS.md                 # Engineering decisions log (D-001..D-024)
 ├── PLAN.md                      # Initial v1.0 phase plan
 ├── PROGRESS.md                  # Phase checklist and project status
 ├── RULES.md                     # Anti-hallucination engineering rules
@@ -180,6 +195,7 @@ The frozen 5-case synthetic evaluation suite lives in `eval/` (see `eval/README.
 │   ├── UI_DESIGN.md             # Editorial sage UI tokens, layout & WCAG contrast audit
 │   ├── ARCHITECTURE.md          # Mermaid component, sequence, and safety diagrams
 │   ├── DEMO_SCRIPT.md           # 6-7 minute viva demo guide + offline backup plan
+│   ├── DEPLOY_RENDER.md         # Step-by-step Render free-tier Blueprint deployment guide
 │   ├── DEPLOYMENT_PLAN.md       # Render free-tier plan & risk matrix
 │   ├── TEST_PLAN.md             # Verification matrix & Gemini call budget
 │   ├── EVALUATION.md            # Measured 5-case evaluation results and limitations
@@ -198,7 +214,8 @@ The frozen 5-case synthetic evaluation suite lives in `eval/` (see `eval/README.
 │   ├── transcribe_cli.py        # CLI transcription helper
 │   ├── summarize_cli.py         # CLI summarization helper
 │   ├── run_eval.py              # Frozen evaluation runner & report generator
-│   └── seed_demo.py             # Offline SQLite demo seeder
+│   ├── seed_demo.py             # Offline SQLite demo seeder
+│   └── smoke_test.py            # Production HTTP & cookie/CSRF smoke test (local or Render URL)
 ├── src/
 │   ├── __init__.py
 │   ├── config.py                # .env loader & Settings

@@ -1,0 +1,39 @@
+# Render Blueprint specification: https://render.com/docs/blueprint-spec.md
+services:
+  - type: web
+    runtime: docker
+    name: clearer-meetings
+    plan: free
+    autoDeployTrigger: "off"
+    healthCheckPath: /api/health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_PATH
+        value: /tmp/meetings.db
+      - key: SEED_DEMO
+        value: "true"
+      - key: DEMO_READONLY
+        value: "false"
+      - key: DAILY_JOB_LIMIT
+        value: "50"
+      - key: RATE_LIMIT_JOB_MAX
+        value: "10"
+      - key: RATE_LIMIT_JOB_WINDOW_SECONDS
+        value: "3600"
+      - key: LOGIN_MAX_ATTEMPTS
+        value: "5"
+      - key: LOGIN_WINDOW_SECONDS
+        value: "300"
+      - key: LOGIN_LOCKOUT_SECONDS
+        value: "300"
+      - key: TRUSTED_PROXY_HOPS
+        value: "1"
+      - key: CSP_MODE
+        value: enforce
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: APP_PASSCODE
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true

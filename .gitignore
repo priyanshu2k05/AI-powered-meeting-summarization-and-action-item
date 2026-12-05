@@ -16,16 +16,13 @@ __pycache__/
 .coverage
 htmlcov/
 
-# Local databases & runtime data
-data/*.db
-data/*.sqlite
-data/*.sqlite3
-data/*.json
-data/*.txt
-data/transcripts/
-data/analyses/
-data/eval_runs/
-data/uploads/
+# Local databases & runtime data (preserve .gitkeep)
+data/*
+!data/.gitkeep
+
+# Private/real evaluation & sample audio (never commit user recordings)
+samples/real/
+eval/real/
 
 # Uploaded / temporary media files
 *.mp3
@@ -34,10 +31,15 @@ data/uploads/
 *.ogg
 *.flac
 *.aac
+*.aif
+*.aiff
 *.mp4
 *.mkv
 *.webm
 *.mov
+*.mpeg
+*.mpga
+*.opus
 
 # Scratch / throwaway folders & logs
 scratch/
