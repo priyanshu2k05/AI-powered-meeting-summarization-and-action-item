@@ -28,6 +28,21 @@ class HealthResponse(BaseModel):
     version: str
 
 
+class AuthLoginRequest(BaseModel):
+    """JSON body accepted by `POST /api/auth/login`."""
+
+    passcode: str
+
+
+class AuthStatusResponse(BaseModel):
+    """Authentication and deployment mode status (never leaks secrets)."""
+
+    auth_required: bool
+    authenticated: bool
+    demo_readonly: bool
+    deployed_mode: bool = False
+
+
 class TextJobJsonRequest(BaseModel):
     """JSON body accepted by `POST /api/jobs/text`."""
 

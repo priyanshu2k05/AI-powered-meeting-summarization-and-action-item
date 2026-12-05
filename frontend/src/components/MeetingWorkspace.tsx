@@ -13,6 +13,7 @@ import "./MeetingWorkspace.css";
 
 interface MeetingWorkspaceProps {
   meeting: MeetingDetailResponse;
+  demoReadOnly?: boolean;
   onReplaceActionItems: (items: ActionItemEditInput[]) => Promise<void>;
 }
 
@@ -24,6 +25,7 @@ interface ActiveEvidenceState {
 
 export function MeetingWorkspace({
   meeting,
+  demoReadOnly = false,
   onReplaceActionItems,
 }: MeetingWorkspaceProps) {
   const [activeEvidence, setActiveEvidence] =
@@ -320,6 +322,7 @@ export function MeetingWorkspace({
             <ActionItemsSection
               key={meeting.id}
               items={analysis.action_items}
+              demoReadOnly={demoReadOnly}
               activeEvidenceKey={activeEvidence?.key ?? null}
               onShowEvidence={handleShowEvidence}
               onReplaceItems={onReplaceActionItems}

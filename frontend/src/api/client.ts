@@ -1,6 +1,7 @@
 import type {
   ActionItemEditInput,
   ApiErrorBody,
+  AuthStatusResponse,
   DeleteMeetingResponse,
   ExportFormat,
   HealthResponse,
@@ -51,14 +52,50 @@ async function parseJsonOrError<T>(response: Response): Promise<T> {
 }
 
 export async function getHealth(signal?: AbortSignal): Promise<HealthResponse> {
-  const response = await fetch("/api/health", { signal });
+  const response = await fetch("/api/health", {
+    signal,
+    credentials: "same-origin",
+  });
   return parseJsonOrError<HealthResponse>(response);
+}
+
+export async function getAuthStatus(
+  signal?: AbortSignal
+): Promise<AuthStatusResponse> {
+  const response = await fetch("/api/auth/status", {
+    signal,
+    credentials: "same-origin",
+  });
+  return parseJsonOrError<AuthStatusResponse>(response);
+}
+
+export async function loginWithPasscode(
+  passcode: string
+): Promise<AuthStatusResponse> {
+  const response = await fetch("/api/auth/login", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ passcode }),
+  });
+  return parseJsonOrError<AuthStatusResponse>(response);
+}
+
+export async function logoutSession(): Promise<AuthStatusResponse> {
+  const response = await fetch("/api/auth/logout", {
+    method: "POST",
+    credentials: "same-origin",
+  });
+  return parseJsonOrError<AuthStatusResponse>(response);
 }
 
 export async function listMeetings(
   signal?: AbortSignal
 ): Promise<MeetingSummaryRow[]> {
-  const response = await fetch("/api/meetings", { signal });
+  const response = await fetch("/api/meetings", {
+    signal,
+    credentials: "same-origin",
+  });
   return parseJsonOrError<MeetingSummaryRow[]>(response);
 }
 
@@ -66,7 +103,10 @@ export async function getMeetingDetail(
   meetingId: number,
   signal?: AbortSignal
 ): Promise<MeetingDetailResponse> {
-  const response = await fetch(`/api/meetings/${meetingId}`, { signal });
+  const response = await fetch(`/api/meetings/${meetingId}`, {
+    signal,
+    credentials: "same-origin",
+  });
   return parseJsonOrError<MeetingDetailResponse>(response);
 }
 
@@ -75,6 +115,7 @@ export async function createAudioJob(file: File): Promise<JobCreatedResponse> {
   form.append("file", file);
   const response = await fetch("/api/jobs/audio", {
     method: "POST",
+    credentials: "same-origin",
     body: form,
   });
   return parseJsonOrError<JobCreatedResponse>(response);
@@ -86,6 +127,7 @@ export async function createPastedTextJob(
 ): Promise<JobCreatedResponse> {
   const response = await fetch("/api/jobs/text", {
     method: "POST",
+    credentials: "same-origin",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ text, source_name: sourceName }),
   });
@@ -99,6 +141,7 @@ export async function createTranscriptFileJob(
   form.append("file", file);
   const response = await fetch("/api/jobs/text", {
     method: "POST",
+    credentials: "same-origin",
     body: form,
   });
   return parseJsonOrError<JobCreatedResponse>(response);
@@ -110,6 +153,7 @@ export async function getJobStatus(
 ): Promise<JobStatusResponse> {
   const response = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`, {
     signal,
+    credentials: "same-origin",
   });
   return parseJsonOrError<JobStatusResponse>(response);
 }
@@ -120,6 +164,7 @@ export async function replaceActionItems(
 ): Promise<MeetingDetailResponse> {
   const response = await fetch(`/api/meetings/${meetingId}/action-items`, {
     method: "PUT",
+    credentials: "same-origin",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ items }),
   });
@@ -131,6 +176,7 @@ export async function deleteMeeting(
 ): Promise<DeleteMeetingResponse> {
   const response = await fetch(`/api/meetings/${meetingId}`, {
     method: "DELETE",
+    credentials: "same-origin",
   });
   return parseJsonOrError<DeleteMeetingResponse>(response);
 }

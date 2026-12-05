@@ -15,6 +15,13 @@ export interface HealthResponse {
   version: string;
 }
 
+export interface AuthStatusResponse {
+  auth_required: boolean;
+  authenticated: boolean;
+  demo_readonly: boolean;
+  deployed_mode: boolean;
+}
+
 export interface JobCreatedResponse {
   job_id: string;
 }

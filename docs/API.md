@@ -1,12 +1,21 @@
 # Backend API Specification (Phase R0)
 
 - **Server:** FastAPI + Uvicorn (`server/app.py`), wrapping existing `src/pipeline.py`, `src/storage.py`, `src/exporter.py`, and `src/summarizer.py` without altering core logic in `src/`.
-- **Binding & Security Model:**
-  - Binds strictly to `127.0.0.1` (default port `8000`). Single-user local desktop deployment; no authentication is required for localhost access (if ever exposed beyond localhost, auth must be added).
-  - Serves the built React bundle (`frontend/dist`) on the same origin in production.
-  - CORS middleware is enabled **only** for the Vite development origin (`http://127.0.0.1:5173`, `http://localhost:5173`).
-  - `GEMINI_API_KEY` stays strictly server-side; never returned in responses, logs, or frontend bundles.
-  - All errors return consistent JSON `{ "code": "<error_code>", "message": "<plain user message>" }` with **no** stack traces or filesystem paths.
+- **Binding & Security Model (Updated in Phase D2):**
+  - Binds to `127.0.0.1:8000` in development and `0.0.0.0:${PORT:-10000}` (`--workers 1`) when `APP_ENV=production`.
+  - **Fail-closed startup guard:** In `APP_ENV=production`, startup refuses to boot without `APP_PASSCODE` (recommended >= 12 random characters) unless `ALLOW_OPEN_ACCESS=true` is explicitly set. If `SESSION_SECRET` is omitted, an ephemeral process secret is generated without printing it.
+  - **Cookie Auth & Allowlist:** Only `GET /api/health`, `GET /api/auth/status`, and `POST /api/auth/login` (plus static SPA `/`, `/assets/*`) are unauthenticated. All other `/api/*` endpoints require a valid HMAC-SHA256 signed `HttpOnly`, `SameSite=Strict` (`Secure` over HTTPS), 8-hour cookie (`mn_session`). State-changing `POST`/`PUT`/`DELETE` requests enforce same-origin CSRF checks (`Origin`/`Referer`/`Host` and `Sec-Fetch-Site`).
+  - **Rate Limiting & Quotas (Bounded Memory):** `POST /api/auth/login` enforces per-IP failed-attempt lockout; `POST /api/jobs/*` enforces per-IP sliding-window limits and a global `DAILY_JOB_LIMIT` (`429`, resetting at **UTC midnight and on restart**). Client IPs count `TRUSTED_PROXY_HOPS` (default `1`) from the right of `X-Forwarded-For` (never trusting leftmost spoofed headers). `DEMO_READONLY=true` blocks writes (`403`) while allowing reads and exports.
+  - Serves the built React bundle (`frontend/dist`) on the same origin in production. Cross-origin CORS (`127.0.0.1:5173`, `localhost:5173`) is disabled in production; `/docs`, `/redoc`, `/openapi.json` return `404` in production.
+  - `GEMINI_API_KEY`, `APP_PASSCODE`, `SESSION_SECRET`, and transcript prose are never returned in responses, logs, or frontend bundles. Every response includes `X-Request-ID`, strict `CSP` (`CSP_MODE=enforce|report-only`), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, and HTTPS-only `HSTS`.
+
+---
+
+## Authentication Endpoints (Phase D2)
+
+- **`GET /api/auth/status`** (unauthenticated) -> `{ "auth_required": bool, "authenticated": bool, "demo_readonly": bool, "deployed_mode": bool }` (never reveals secrets).
+- **`POST /api/auth/login`** (unauthenticated, rate-limited per IP, CSRF-checked) -> accepts `{ "passcode": "..." }`, checks in constant time (`hmac.compare_digest`), sets `HttpOnly` `mn_session` cookie on `200`, or returns generic `401 invalid_passcode` / `429 rate_limited`.
+- **`POST /api/auth/logout`** (authenticated, CSRF-checked) -> clears `mn_session` cookie.
 
 ---
 

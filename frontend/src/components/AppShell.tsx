@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { HealthResponse } from "../types/api";
+import type { AuthStatusResponse, HealthResponse } from "../types/api";
 import { getFocusableElements } from "../utils/uiHelpers";
 import "./AppShell.css";
 
 interface AppShellProps {
   health: HealthResponse | null;
   healthError: string | null;
+  authStatus?: AuthStatusResponse | null;
+  loggingOut?: boolean;
+  onLogout?: () => void;
   activeView: "home" | "meeting";
   meetingCount: number;
   drawerOpen: boolean;
@@ -21,6 +24,9 @@ interface AppShellProps {
 export function AppShell({
   health,
   healthError,
+  authStatus = null,
+  loggingOut = false,
+  onLogout,
   activeView,
   meetingCount,
   drawerOpen,
@@ -182,9 +188,44 @@ export function AppShell({
               <span className="status-pill-outline__dot" aria-hidden="true" />
               <span>{statusText}</span>
             </span>
+
+            {authStatus?.auth_required && authStatus.authenticated && onLogout && (
+              <button
+                type="button"
+                className="btn btn-sm-pill"
+                disabled={loggingOut}
+                onClick={onLogout}
+              >
+                {loggingOut ? "Signing out..." : "Sign out"}
+              </button>
+            )}
           </div>
         </div>
       </header>
+
+      {authStatus?.deployed_mode && (
+        <div className="top-notice-wrap">
+          <div className="notice-banner notice-banner--sage" role="note">
+            <strong>Deployed preview:</strong> Storage on this free server is
+            temporary and resets on spin-down or restart. Uploaded audio and
+            transcripts are sent to Google&apos;s Gemini API (free-tier terms
+            may permit review of inputs) — never upload confidential
+            recordings.
+            {authStatus.demo_readonly
+              ? " Demo is currently in read-only mode (viewing and exports enabled)."
+              : ""}
+          </div>
+        </div>
+      )}
+
+      {!authStatus?.deployed_mode && authStatus?.demo_readonly && (
+        <div className="top-notice-wrap">
+          <div className="notice-banner notice-banner--sage" role="note">
+            Read-only demo mode enabled — viewing saved notes, Evidence Trail,
+            and Markdown/PDF/JSON exports remain available.
+          </div>
+        </div>
+      )}
 
       {healthError && (
         <div className="top-notice-wrap">

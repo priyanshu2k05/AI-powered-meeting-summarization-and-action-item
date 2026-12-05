@@ -19,6 +19,8 @@ export type IntakeSubmission =
 interface IntakeSheetProps {
   health: HealthResponse | null;
   healthError: string | null;
+  demoReadOnly?: boolean;
+  deployedMode?: boolean;
   activeJob: JobStatusResponse | null;
   submitting: boolean;
   submitError: string | null;
@@ -46,6 +48,8 @@ function getPreviewLines(content: string): {
 export function IntakeSheet({
   health,
   healthError,
+  demoReadOnly = false,
+  deployedMode = false,
   activeJob,
   submitting,
   submitError,
@@ -82,7 +86,8 @@ export function IntakeSheet({
     submitting ||
     (activeJob !== null &&
       (activeJob.status === "queued" || activeJob.status === "running"));
-  const canCallApi = !healthError && Boolean(health?.api_key_configured);
+  const canCallApi =
+    !demoReadOnly && !healthError && Boolean(health?.api_key_configured);
 
   const switchMode = (nextMode: IntakeMode) => {
     setMode(nextMode);
@@ -557,16 +562,21 @@ export function IntakeSheet({
 
           {!canCallApi && (
             <p className="intake-disabled-note">
-              {healthError
-                ? "Start the local API server to process new meetings."
-                : "Add GEMINI_API_KEY in your .env file and restart the server to process new meetings."}
+              {demoReadOnly
+                ? "Read-only demo mode is enabled; creating new meetings is disabled."
+                : healthError
+                  ? "Start the local API server to process new meetings."
+                  : deployedMode
+                    ? "GEMINI_API_KEY is not configured on the server to process new meetings."
+                    : "Add GEMINI_API_KEY in your .env file and restart the server to process new meetings."}
             </p>
           )}
         </div>
 
         <p className="intake-sheet__privacy">
-          Audio and transcript text are sent to Google&apos;s Gemini API for
-          processing; saved notes remain in your local SQLite database.
+          {deployedMode
+            ? "Temporary server storage only (cleared on spin-down or restart). Uploaded audio and transcripts are sent to Google's Gemini API (free-tier terms may allow review of inputs); do not upload confidential recordings."
+            : "Audio and transcript text are sent to Google's Gemini API for processing; saved notes remain in your local SQLite database."}
         </p>
       </form>
     </section>

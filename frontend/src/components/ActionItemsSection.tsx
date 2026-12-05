@@ -16,6 +16,7 @@ import "./ActionItemsSection.css";
 
 interface ActionItemsSectionProps {
   items: ActionItemResponse[];
+  demoReadOnly?: boolean;
   activeEvidenceKey: string | null;
   onShowEvidence: (
     key: string,
@@ -51,6 +52,7 @@ function emptyDraft(): EditDraft {
 
 export function ActionItemsSection({
   items,
+  demoReadOnly = false,
   activeEvidenceKey,
   onShowEvidence,
   onReplaceItems,
@@ -225,20 +227,22 @@ export function ActionItemsSection({
     <div className="action-items-section">
       <div className="action-items-header">
         <h2>Action Items</h2>
-        <button
-          type="button"
-          className="btn"
-          disabled={saving || addingNew}
-          onClick={() => {
-            setEditingIndex(null);
-            setSaveError(null);
-            setSaveMessage(null);
-            setNewDraft(emptyDraft());
-            setAddingNew(true);
-          }}
-        >
-          + Add action item
-        </button>
+        {!demoReadOnly && (
+          <button
+            type="button"
+            className="btn"
+            disabled={saving || addingNew}
+            onClick={() => {
+              setEditingIndex(null);
+              setSaveError(null);
+              setSaveMessage(null);
+              setNewDraft(emptyDraft());
+              setAddingNew(true);
+            }}
+          >
+            + Add action item
+          </button>
+        )}
       </div>
 
       <div
@@ -582,25 +586,29 @@ export function ActionItemsSection({
                           </span>
                         )}
 
-                        <button
-                          type="button"
-                          className="btn"
-                          disabled={saving}
-                          onClick={() => startEditing(originalIndex, item)}
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-ghost"
-                          disabled={saving}
-                          aria-label={`Remove ${item.task}`}
-                          onClick={() =>
-                            void handleDeleteRow(originalIndex, item)
-                          }
-                        >
-                          Remove
-                        </button>
+                        {!demoReadOnly && (
+                          <>
+                            <button
+                              type="button"
+                              className="btn"
+                              disabled={saving}
+                              onClick={() => startEditing(originalIndex, item)}
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-ghost"
+                              disabled={saving}
+                              aria-label={`Remove ${item.task}`}
+                              onClick={() =>
+                                void handleDeleteRow(originalIndex, item)
+                              }
+                            >
+                              Remove
+                            </button>
+                          </>
+                        )}
                       </div>
                     </div>
                   </div>

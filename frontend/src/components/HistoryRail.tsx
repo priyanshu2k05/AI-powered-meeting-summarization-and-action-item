@@ -8,6 +8,7 @@ interface HistoryRailProps {
   loadError: string | null;
   selectedMeetingId: number | null;
   searchQuery: string;
+  demoReadOnly?: boolean;
   onSearchChange: (value: string) => void;
   onSelectMeeting: (meetingId: number) => void;
   onRequestDelete: (meeting: MeetingSummaryRow) => void;
@@ -20,6 +21,7 @@ export function HistoryRail({
   loadError,
   selectedMeetingId,
   searchQuery,
+  demoReadOnly = false,
   onSearchChange,
   onSelectMeeting,
   onRequestDelete,
@@ -97,15 +99,17 @@ export function HistoryRail({
                       {meeting.source_type}
                     </span>
                   </button>
-                  <button
-                    type="button"
-                    className="history-item__delete"
-                    aria-label={`Delete ${meeting.title}`}
-                    title="Delete meeting"
-                    onClick={() => onRequestDelete(meeting)}
-                  >
-                    Delete
-                  </button>
+                  {!demoReadOnly && (
+                    <button
+                      type="button"
+                      className="history-item__delete"
+                      aria-label={`Delete ${meeting.title}`}
+                      title="Delete meeting"
+                      onClick={() => onRequestDelete(meeting)}
+                    >
+                      Delete
+                    </button>
+                  )}
                 </li>
               );
             })}

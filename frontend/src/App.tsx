@@ -5,10 +5,13 @@ import {
   createPastedTextJob,
   createTranscriptFileJob,
   deleteMeeting,
+  getAuthStatus,
   getHealth,
   getJobStatus,
   getMeetingDetail,
   listMeetings,
+  loginWithPasscode,
+  logoutSession,
   replaceActionItems,
 } from "./api/client";
 import { AppShell } from "./components/AppShell";
@@ -16,15 +19,23 @@ import { ConfirmDialog } from "./components/ConfirmDialog";
 import { HeroSection } from "./components/HeroSection";
 import { HistoryRail } from "./components/HistoryRail";
 import { IntakeSheet, type IntakeSubmission } from "./components/IntakeSheet";
+import { LoginScreen } from "./components/LoginScreen";
 import { MeetingWorkspace } from "./components/MeetingWorkspace";
 import { RecentNotes } from "./components/RecentNotes";
 import type {
   ActionItemEditInput,
+  AuthStatusResponse,
   HealthResponse,
   JobStatusResponse,
   MeetingDetailResponse,
   MeetingSummaryRow,
 } from "./types/api";
+import {
+  formatAuthError,
+  isUnauthorizedError,
+  isWriteBlocked,
+  shouldShowLoginScreen,
+} from "./utils/auth";
 
 function getUserErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof ApiClientError) {
@@ -34,11 +45,17 @@ function getUserErrorMessage(error: unknown, fallback: string): string {
 }
 
 export function App() {
+  const [authStatus, setAuthStatus] = useState<AuthStatusResponse | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [loginBusy, setLoginBusy] = useState(false);
+  const [loginError, setLoginError] = useState<string | null>(null);
+  const [loggingOut, setLoggingOut] = useState(false);
+
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
 
   const [meetings, setMeetings] = useState<MeetingSummaryRow[]>([]);
-  const [meetingsLoading, setMeetingsLoading] = useState(true);
+  const [meetingsLoading, setMeetingsLoading] = useState(false);
   const [meetingsError, setMeetingsError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -63,23 +80,53 @@ export function App() {
 
   const intakeSectionRef = useRef<HTMLElement | null>(null);
 
-  const refreshMeetings = useCallback(async (signal?: AbortSignal) => {
-    setMeetingsLoading(true);
-    try {
-      const rows = await listMeetings(signal);
-      setMeetings(rows);
-      setMeetingsError(null);
-    } catch (error: unknown) {
-      if (error instanceof DOMException && error.name === "AbortError") {
-        return;
-      }
-      setMeetingsError(
-        getUserErrorMessage(error, "Could not load saved meetings.")
-      );
-    } finally {
-      setMeetingsLoading(false);
+  const handleUnauthorized = useCallback((error: unknown): boolean => {
+    if (!isUnauthorizedError(error)) {
+      return false;
     }
+    setAuthStatus((prev) =>
+      prev
+        ? { ...prev, auth_required: true, authenticated: false }
+        : {
+            auth_required: true,
+            authenticated: false,
+            demo_readonly: false,
+            deployed_mode: true,
+          }
+    );
+    setLoginError("Your session ended. Sign in again to continue.");
+    setDrawerOpen(false);
+    setPendingDelete(null);
+    setSelectedMeetingId(null);
+    setSelectedMeeting(null);
+    setActiveJob(null);
+    setMeetings([]);
+    return true;
   }, []);
+
+  const refreshMeetings = useCallback(
+    async (signal?: AbortSignal) => {
+      setMeetingsLoading(true);
+      try {
+        const rows = await listMeetings(signal);
+        setMeetings(rows);
+        setMeetingsError(null);
+      } catch (error: unknown) {
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return;
+        }
+        if (handleUnauthorized(error)) {
+          return;
+        }
+        setMeetingsError(
+          getUserErrorMessage(error, "Could not load saved meetings.")
+        );
+      } finally {
+        setMeetingsLoading(false);
+      }
+    },
+    [handleUnauthorized]
+  );
 
   const openMeeting = useCallback(
     async (meetingId: number, signal?: AbortSignal) => {
@@ -94,6 +141,9 @@ export function App() {
         if (error instanceof DOMException && error.name === "AbortError") {
           return;
         }
+        if (handleUnauthorized(error)) {
+          return;
+        }
         setSelectedMeeting(null);
         setMeetingError(
           getUserErrorMessage(error, "Could not load this meeting.")
@@ -102,13 +152,11 @@ export function App() {
         setMeetingLoading(false);
       }
     },
-    []
+    [handleUnauthorized]
   );
 
-  useEffect(() => {
-    const controller = new AbortController();
-
-    getHealth(controller.signal)
+  const loadHealth = useCallback((signal?: AbortSignal) => {
+    return getHealth(signal)
       .then((data) => {
         setHealth(data);
         setHealthError(null);
@@ -119,14 +167,33 @@ export function App() {
         }
         setHealth(null);
         setHealthError(
-          "Could not reach the local API server. Start FastAPI on 127.0.0.1:8000 to process or open meetings."
+          "Could not reach the API server. Ensure the backend is running to process or open meetings."
         );
       });
+  }, []);
 
-    void refreshMeetings(controller.signal);
+  useEffect(() => {
+    const controller = new AbortController();
+
+    void loadHealth(controller.signal);
+
+    getAuthStatus(controller.signal)
+      .then((status) => {
+        setAuthStatus(status);
+        setAuthChecked(true);
+        if (!shouldShowLoginScreen(status)) {
+          void refreshMeetings(controller.signal);
+        }
+      })
+      .catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return;
+        }
+        setAuthChecked(true);
+      });
 
     return () => controller.abort();
-  }, [refreshMeetings]);
+  }, [loadHealth, refreshMeetings]);
 
   useEffect(() => {
     if (
@@ -159,6 +226,9 @@ export function App() {
           if (error instanceof DOMException && error.name === "AbortError") {
             return;
           }
+          if (handleUnauthorized(error)) {
+            return;
+          }
           setActiveJob(null);
           setSubmitError(
             getUserErrorMessage(
@@ -173,7 +243,47 @@ export function App() {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [activeJob, openMeeting, refreshMeetings]);
+  }, [activeJob, handleUnauthorized, openMeeting, refreshMeetings]);
+
+  const handleLoginSubmit = async (passcode: string) => {
+    setLoginBusy(true);
+    setLoginError(null);
+    try {
+      const nextStatus = await loginWithPasscode(passcode);
+      setAuthStatus(nextStatus);
+      void loadHealth();
+      void refreshMeetings();
+    } catch (error: unknown) {
+      setLoginError(
+        formatAuthError(error, "Could not sign in. Please try again.")
+      );
+    } finally {
+      setLoginBusy(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    setLoggingOut(true);
+    try {
+      const nextStatus = await logoutSession();
+      setAuthStatus(nextStatus);
+      setLoginError(null);
+      setDrawerOpen(false);
+      setPendingDelete(null);
+      setSelectedMeetingId(null);
+      setSelectedMeeting(null);
+      setActiveJob(null);
+      setMeetings([]);
+    } catch (error: unknown) {
+      if (!handleUnauthorized(error)) {
+        setMeetingsError(
+          getUserErrorMessage(error, "Could not sign out cleanly.")
+        );
+      }
+    } finally {
+      setLoggingOut(false);
+    }
+  };
 
   const handleNewMeeting = () => {
     setSelectedMeetingId(null);
@@ -220,6 +330,9 @@ export function App() {
         error: null,
       });
     } catch (error: unknown) {
+      if (handleUnauthorized(error)) {
+        return;
+      }
       setSubmitError(
         getUserErrorMessage(error, "Could not start meeting processing.")
       );
@@ -243,6 +356,9 @@ export function App() {
       }
     } catch (error: unknown) {
       setPendingDelete(null);
+      if (handleUnauthorized(error)) {
+        return;
+      }
       setMeetingsError(
         getUserErrorMessage(error, "Could not delete the selected meeting.")
       );
@@ -255,16 +371,46 @@ export function App() {
     if (!selectedMeeting) {
       return;
     }
-    const updated = await replaceActionItems(selectedMeeting.id, nextItems);
-    setSelectedMeeting(updated);
-    setMeetings((prev) =>
-      prev.map((row) =>
-        row.id === updated.id
-          ? { ...row, updated_at: updated.updated_at, title: updated.title }
-          : row
-      )
-    );
+    try {
+      const updated = await replaceActionItems(selectedMeeting.id, nextItems);
+      setSelectedMeeting(updated);
+      setMeetings((prev) =>
+        prev.map((row) =>
+          row.id === updated.id
+            ? { ...row, updated_at: updated.updated_at, title: updated.title }
+            : row
+        )
+      );
+    } catch (error: unknown) {
+      handleUnauthorized(error);
+      throw error;
+    }
   };
+
+  if (!authChecked && !healthError) {
+    return (
+      <div className="login-page">
+        <div className="meeting-load-state" role="status">
+          <p>Checking workspace access...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (shouldShowLoginScreen(authStatus)) {
+    return (
+      <LoginScreen
+        deployedMode={Boolean(authStatus?.deployed_mode)}
+        demoReadOnly={Boolean(authStatus?.demo_readonly)}
+        busy={loginBusy}
+        errorMessage={loginError}
+        onSubmitPasscode={(code) => void handleLoginSubmit(code)}
+      />
+    );
+  }
+
+  const demoReadOnly = isWriteBlocked(authStatus);
+  const deployedMode = Boolean(authStatus?.deployed_mode);
 
   let mainContent;
   if (selectedMeetingId === null) {
@@ -275,6 +421,8 @@ export function App() {
         <IntakeSheet
           health={health}
           healthError={healthError}
+          demoReadOnly={demoReadOnly}
+          deployedMode={deployedMode}
           activeJob={activeJob}
           submitting={submitting}
           submitError={submitError}
@@ -317,6 +465,7 @@ export function App() {
     mainContent = (
       <MeetingWorkspace
         meeting={selectedMeeting}
+        demoReadOnly={demoReadOnly}
         onReplaceActionItems={handleReplaceActionItems}
       />
     );
@@ -327,6 +476,9 @@ export function App() {
       <AppShell
         health={health}
         healthError={healthError}
+        authStatus={authStatus}
+        loggingOut={loggingOut}
+        onLogout={() => void handleLogout()}
         activeView={selectedMeetingId === null ? "home" : "meeting"}
         meetingCount={meetings.length}
         drawerOpen={drawerOpen}
@@ -345,6 +497,7 @@ export function App() {
             loadError={meetingsError}
             selectedMeetingId={selectedMeetingId}
             searchQuery={searchQuery}
+            demoReadOnly={demoReadOnly}
             onSearchChange={setSearchQuery}
             onSelectMeeting={(id) => void openMeeting(id)}
             onRequestDelete={(meeting) => setPendingDelete(meeting)}
@@ -360,7 +513,7 @@ export function App() {
         title="Delete meeting?"
         description={
           pendingDelete
-            ? `Remove "${pendingDelete.title}" and its transcript from your local database. This cannot be undone.`
+            ? `Remove "${pendingDelete.title}" and its transcript from the server database. This cannot be undone.`
             : ""
         }
         confirmLabel="Delete meeting"

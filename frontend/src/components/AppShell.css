@@ -139,6 +139,17 @@
   color: var(--color-ink);
 }
 
+.notice-banner--sage {
+  border-left-color: var(--color-border-ui);
+  background: var(--color-sage-tint);
+}
+
+.btn-sm-pill {
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: var(--text-meta);
+}
+
 .workspace {
   flex: 1;
   width: 100%;

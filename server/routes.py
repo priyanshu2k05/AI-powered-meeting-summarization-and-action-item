@@ -7,15 +7,18 @@ import tempfile
 from pathlib import Path
 from typing import Callable
 
-from fastapi import APIRouter, File, Query, Request, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile, status
 from starlette.datastructures import UploadFile as StarletteUploadFile
 
+from server.config import ServerConfig
 from server.errors import ApiError
 from server.evidence import find_evidence_span
 from server.jobs import JobManager
 from server.schemas import (
     ActionItemResponse,
     ActionItemsUpdateRequest,
+    AuthLoginRequest,
+    AuthStatusResponse,
     DecisionResponse,
     DeleteMeetingResponse,
     HealthResponse,
@@ -26,6 +29,18 @@ from server.schemas import (
     MeetingSummaryResponse,
     TextJobJsonRequest,
     TranscriptResponse,
+)
+from server.security import (
+    AUTH_COOKIE_NAME,
+    DailyJobCounter,
+    LoginThrottle,
+    SlidingWindowLimiter,
+    create_session_token,
+    is_https_request,
+    resolve_client_ip,
+    verify_passcode_constant_time,
+    verify_same_origin_csrf,
+    verify_session_token,
 )
 from src.config import Settings, get_settings
 from src.exporter import to_json, to_markdown, to_pdf_bytes
@@ -52,7 +67,78 @@ _MAX_TEXT_UPLOAD_BYTES = 10 * 1024 * 1024
 
 PipelineFactory = Callable[[Settings, Path], MeetingPipeline]
 
-router = APIRouter(prefix="/api")
+def _get_server_config(request: Request) -> ServerConfig:
+    return request.app.state.server_config
+
+
+def _require_csrf(request: Request) -> None:
+    verify_same_origin_csrf(request)
+
+
+def _is_request_authenticated(request: Request) -> bool:
+    cfg = _get_server_config(request)
+    if not cfg.auth_required:
+        return True
+    cookie_val = request.cookies.get(AUTH_COOKIE_NAME)
+    return verify_session_token(cookie_val, cfg.session_secret)
+
+
+def _require_authenticated(request: Request) -> None:
+    if not _is_request_authenticated(request):
+        raise ApiError(401, "unauthorized", "Authentication required.")
+
+
+def _require_writable(request: Request) -> None:
+    cfg = _get_server_config(request)
+    if cfg.demo_readonly:
+        raise ApiError(
+            403,
+            "demo_readonly",
+            "Demo mode is read-only. Creating, editing, or deleting meetings is disabled.",
+        )
+
+
+def _resolve_client_ip(request: Request) -> str:
+    cfg = _get_server_config(request)
+    return resolve_client_ip(request, trusted_proxy_hops=cfg.trusted_proxy_hops)
+
+
+def _check_job_rate_limit(request: Request) -> None:
+    limiter: SlidingWindowLimiter = request.app.state.job_rate_limiter
+    ip = _resolve_client_ip(request)
+    allowed, retry_after = limiter.check_and_record(ip)
+    if not allowed:
+        raise ApiError(
+            429,
+            "rate_limited",
+            f"Too many processing requests from your address. Please wait {retry_after} seconds.",
+        )
+
+
+def _set_auth_cookie(response: Response, request: Request, cfg: ServerConfig) -> None:
+    token = create_session_token(cfg.session_secret, ttl_seconds=cfg.session_ttl_seconds)
+    response.set_cookie(
+        key=AUTH_COOKIE_NAME,
+        value=token,
+        max_age=cfg.session_ttl_seconds,
+        httponly=True,
+        samesite="strict",
+        secure=is_https_request(request),
+        path="/",
+    )
+
+
+def _clear_auth_cookie(response: Response, request: Request) -> None:
+    response.delete_cookie(
+        key=AUTH_COOKIE_NAME,
+        httponly=True,
+        samesite="strict",
+        secure=is_https_request(request),
+        path="/",
+    )
+
+
+router = APIRouter(prefix="/api", dependencies=[Depends(_require_csrf)])
 
 
 def _resolve_settings(request: Request) -> Settings:
@@ -64,7 +150,12 @@ def _resolve_settings(request: Request) -> Settings:
 
 def _resolve_db_path(request: Request, settings: Settings) -> Path:
     override: Path | None = getattr(request.app.state, "db_path", None)
-    return override if override is not None else settings.db_path
+    if override is not None:
+        return override
+    cfg = _get_server_config(request)
+    if cfg.database_path is not None:
+        return cfg.database_path
+    return settings.db_path
 
 
 def _create_pipeline(request: Request, settings: Settings, db_path: Path) -> MeetingPipeline:
@@ -78,13 +169,19 @@ def _get_job_manager(request: Request) -> JobManager:
     return request.app.state.job_manager
 
 
-def _require_configured_api_key(settings: Settings) -> None:
+def _get_daily_counter(request: Request) -> DailyJobCounter:
+    return request.app.state.daily_job_counter
+
+
+def _require_configured_api_key(request: Request, settings: Settings) -> None:
     if not settings.gemini_api_key:
-        raise ApiError(
-            400,
-            "missing_api_key",
-            "GEMINI_API_KEY is missing. Set it in your local `.env` file and restart the server.",
+        cfg = _get_server_config(request)
+        msg = (
+            "GEMINI_API_KEY is not configured on the server."
+            if cfg.is_production
+            else "GEMINI_API_KEY is missing. Set it in your local `.env` file and restart the server."
         )
+        raise ApiError(400, "missing_api_key", msg)
 
 
 def _serialize_meeting_detail(record: MeetingRecord) -> MeetingDetailResponse:
@@ -291,12 +388,74 @@ async def health_check(request: Request) -> HealthResponse:
     )
 
 
+@router.get("/auth/status", response_model=AuthStatusResponse)
+async def auth_status(request: Request) -> AuthStatusResponse:
+    cfg = _get_server_config(request)
+    return AuthStatusResponse(
+        auth_required=cfg.auth_required,
+        authenticated=_is_request_authenticated(request),
+        demo_readonly=cfg.demo_readonly,
+        deployed_mode=cfg.is_production,
+    )
+
+
+@router.post("/auth/login", response_model=AuthStatusResponse)
+async def auth_login(
+    request: Request,
+    payload: AuthLoginRequest,
+    response: Response,
+) -> AuthStatusResponse:
+    cfg = _get_server_config(request)
+    throttle: LoginThrottle = request.app.state.login_throttle
+    ip = _resolve_client_ip(request)
+    throttle.check_allowed(ip)
+
+    if not cfg.auth_required:
+        return AuthStatusResponse(
+            auth_required=False,
+            authenticated=True,
+            demo_readonly=cfg.demo_readonly,
+            deployed_mode=cfg.is_production,
+        )
+
+    if not verify_passcode_constant_time(payload.passcode, cfg.app_passcode):
+        throttle.record_failure(ip)
+        raise ApiError(401, "invalid_passcode", "Invalid passcode.")
+
+    throttle.record_success(ip)
+    _set_auth_cookie(response, request, cfg)
+    return AuthStatusResponse(
+        auth_required=True,
+        authenticated=True,
+        demo_readonly=cfg.demo_readonly,
+        deployed_mode=cfg.is_production,
+    )
+
+
+@router.post(
+    "/auth/logout",
+    response_model=AuthStatusResponse,
+    dependencies=[Depends(_require_authenticated)],
+)
+async def auth_logout(request: Request, response: Response) -> AuthStatusResponse:
+    cfg = _get_server_config(request)
+    _clear_auth_cookie(response, request)
+    return AuthStatusResponse(
+        auth_required=cfg.auth_required,
+        authenticated=not cfg.auth_required,
+        demo_readonly=cfg.demo_readonly,
+        deployed_mode=cfg.is_production,
+    )
+
+
 @router.post(
     "/jobs/audio",
     response_model=JobCreatedResponse,
     status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(_require_authenticated)],
 )
 async def create_audio_job(request: Request, file: UploadFile = File(...)) -> JobCreatedResponse:
+    _require_writable(request)
     settings = _resolve_settings(request)
 
     raw_filename = file.filename or "upload"
@@ -310,7 +469,10 @@ async def create_audio_job(request: Request, file: UploadFile = File(...)) -> Jo
             f"Unsupported audio format '{suffix or '(none)'}'. Supported: {allowed}",
         )
 
-    _require_configured_api_key(settings)
+    _require_configured_api_key(request, settings)
+    _check_job_rate_limit(request)
+    daily_counter = _get_daily_counter(request)
+    daily_counter.check_available()
 
     jobs = _get_job_manager(request)
     jobs.reserve_slot()
@@ -335,6 +497,7 @@ async def create_audio_job(request: Request, file: UploadFile = File(...)) -> Jo
                 on_progress=on_progress,
             )
 
+        daily_counter.consume_if_available()
         job_id = jobs.submit(_run_audio, cleanup_dir=tmp_dir)
         submitted = True
         return JobCreatedResponse(job_id=job_id)
@@ -349,12 +512,15 @@ async def create_audio_job(request: Request, file: UploadFile = File(...)) -> Jo
     "/jobs/text",
     response_model=JobCreatedResponse,
     status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(_require_authenticated)],
 )
 async def create_text_job(request: Request) -> JobCreatedResponse:
+    _require_writable(request)
     settings = _resolve_settings(request)
     content_type = request.headers.get("content-type", "").lower()
     jobs = _get_job_manager(request)
     db_path = _resolve_db_path(request, settings)
+    daily_counter = _get_daily_counter(request)
 
     if "application/json" in content_type:
         raw_body = await request.body()
@@ -369,7 +535,9 @@ async def create_text_job(request: Request) -> JobCreatedResponse:
                 "empty_input",
                 "Transcript text is empty. Please paste meeting text first.",
             )
-        _require_configured_api_key(settings)
+        _require_configured_api_key(request, settings)
+        _check_job_rate_limit(request)
+        daily_counter.check_available()
 
         jobs.reserve_slot()
         submitted = False
@@ -385,6 +553,7 @@ async def create_text_job(request: Request) -> JobCreatedResponse:
                     on_progress=on_progress,
                 )
 
+            daily_counter.consume_if_available()
             job_id = jobs.submit(_run_pasted)
             submitted = True
             return JobCreatedResponse(job_id=job_id)
@@ -412,7 +581,10 @@ async def create_text_job(request: Request) -> JobCreatedResponse:
                     f"Unsupported transcript file type '{suffix or '(none)'}'. Supported: .txt, .vtt, .srt",
                 )
 
-            _require_configured_api_key(settings)
+            _require_configured_api_key(request, settings)
+            _check_job_rate_limit(request)
+            daily_counter.check_available()
+
             jobs.reserve_slot()
             reserved = True
 
@@ -446,6 +618,7 @@ async def create_text_job(request: Request) -> JobCreatedResponse:
                     on_progress=on_progress,
                 )
 
+            daily_counter.consume_if_available()
             job_id = jobs.submit(_run_text_file, cleanup_dir=tmp_dir)
             submitted = True
             return JobCreatedResponse(job_id=job_id)
@@ -463,12 +636,20 @@ async def create_text_job(request: Request) -> JobCreatedResponse:
     )
 
 
-@router.get("/jobs/{job_id}", response_model=JobStatusResponse)
+@router.get(
+    "/jobs/{job_id}",
+    response_model=JobStatusResponse,
+    dependencies=[Depends(_require_authenticated)],
+)
 async def get_job_status(request: Request, job_id: str) -> JobStatusResponse:
     return _get_job_manager(request).get_status(job_id)
 
 
-@router.get("/meetings", response_model=list[MeetingSummaryResponse])
+@router.get(
+    "/meetings",
+    response_model=list[MeetingSummaryResponse],
+    dependencies=[Depends(_require_authenticated)],
+)
 async def get_meetings_list(request: Request) -> list[MeetingSummaryResponse]:
     settings = _resolve_settings(request)
     db_path = _resolve_db_path(request, settings)
@@ -486,7 +667,11 @@ async def get_meetings_list(request: Request) -> list[MeetingSummaryResponse]:
     ]
 
 
-@router.get("/meetings/{meeting_id}", response_model=MeetingDetailResponse)
+@router.get(
+    "/meetings/{meeting_id}",
+    response_model=MeetingDetailResponse,
+    dependencies=[Depends(_require_authenticated)],
+)
 async def get_meeting_detail(request: Request, meeting_id: int) -> MeetingDetailResponse:
     settings = _resolve_settings(request)
     db_path = _resolve_db_path(request, settings)
@@ -494,8 +679,13 @@ async def get_meeting_detail(request: Request, meeting_id: int) -> MeetingDetail
     return _serialize_meeting_detail(record)
 
 
-@router.delete("/meetings/{meeting_id}", response_model=DeleteMeetingResponse)
+@router.delete(
+    "/meetings/{meeting_id}",
+    response_model=DeleteMeetingResponse,
+    dependencies=[Depends(_require_authenticated)],
+)
 async def remove_meeting(request: Request, meeting_id: int) -> DeleteMeetingResponse:
+    _require_writable(request)
     settings = _resolve_settings(request)
     db_path = _resolve_db_path(request, settings)
     if not delete_meeting(meeting_id, db_path=db_path):
@@ -503,12 +693,17 @@ async def remove_meeting(request: Request, meeting_id: int) -> DeleteMeetingResp
     return DeleteMeetingResponse(deleted=True, id=meeting_id)
 
 
-@router.put("/meetings/{meeting_id}/action-items", response_model=MeetingDetailResponse)
+@router.put(
+    "/meetings/{meeting_id}/action-items",
+    response_model=MeetingDetailResponse,
+    dependencies=[Depends(_require_authenticated)],
+)
 async def replace_action_items(
     request: Request,
     meeting_id: int,
     payload: ActionItemsUpdateRequest,
 ) -> MeetingDetailResponse:
+    _require_writable(request)
     settings = _resolve_settings(request)
     db_path = _resolve_db_path(request, settings)
     record = _load_meeting_or_error(meeting_id, db_path)
@@ -521,7 +716,10 @@ async def replace_action_items(
     return _serialize_meeting_detail(refreshed)
 
 
-@router.get("/meetings/{meeting_id}/export")
+@router.get(
+    "/meetings/{meeting_id}/export",
+    dependencies=[Depends(_require_authenticated)],
+)
 async def export_meeting(
     request: Request,
     meeting_id: int,
