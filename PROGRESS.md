@@ -218,3 +218,19 @@
 - Added `scripts/check_contrast.py` verifying all 20 UI/text/border/focus pairs pass WCAG AA (`11.91:1`, `13.64:1`, `10.73:1`, `11.66:1`, etc., while `#789575` on `#E5E8CE` at `2.64:1` is confined strictly to `aria-hidden` display text and decorative circles).
 - Replaced `@fontsource/bitter` with `@fontsource/anton` (`5.3.0`) + `@fontsource/ibm-plex-sans` (`5.3.0`); replaced persistent left sidebar with top bar + focus-trapped slide-over `History` drawer; added `HeroSection.tsx` (`CLEARER` / `MEETINGS` + original SVG stylized transcript card + 3 circular badges), accessible drag-and-drop `IntakeSheet` drop zone + file chip, `RecentNotes.tsx`, pill filters/badges, and Export pill menu (`server/`, `src/`, `app/` completely untouched).
 - Verified: `npm.cmd run build` (`402ms`), `node --test` (`8/8`), `scripts/check_contrast.py` (`20/20 PASS`), `57` Python tests (`48` core + `9` API/UI), and `frontend/dist` scan (`20` React/SVG XML namespace/react.dev error strings, `0` external asset URLs, `0` `AIza`, `2` UI label occurrences of `"GEMINI_API_KEY"`). Live visual appearance is NOT VISUALLY VERIFIED yet (awaiting user screenshots).
+
+## Deployment and Verification
+
+### Phase Checklist
+- [x] Phase D0: Audit and plan (`docs/DEPLOYMENT_PLAN.md`, `docs/TEST_PLAN.md`)
+- [ ] Phase D1: Baseline verification & split `requirements.txt` / `requirements-dev.txt`
+- [ ] Phase D2: Production hardening (`server/` & `frontend/` auth, rate limits, headers, startup)
+- [ ] Phase D3: Render packaging (`Dockerfile`, `.dockerignore`, `render.yaml`, `scripts/smoke_test.py`, `docs/DEPLOY_RENDER.md`)
+- [ ] Phase D4: Evaluation & full testing campaign (`eval/cases_extra/`, WER, latency, chunking, robustness, `docs/RESULTS_PACK.md`)
+- [ ] Phase D5: Live Render verification & final delivery (`v2.0` tag on `deploy/render`)
+
+### Phase D0 — Audit and Plan (2026-12-05)
+- Verified `feature/react-ui` contained R0–R6 (`19ff824`) with a clean working tree and created local branch `deploy/render`.
+- Re-verified official Render documentation (`render.com/docs/free`, `web-services`, `docker`, `python-version`, `blueprint-spec`, `how-render-handles-ddos-attacks`) and Gemini API Terms (`ai.google.dev/terms`).
+- Audited `requirements.txt` (64 lines mixing `pytest`, `streamlit`, `pandas`, `pyarrow`, and Windows-only `colorama==0.4.6`) and recorded `D-020` choosing a multi-stage `Dockerfile` (`node:24-slim` + `python:3.14-slim`, single Uvicorn worker).
+- Created `docs/DEPLOYMENT_PLAN.md` (15-row risk & mitigation table) and `docs/TEST_PLAN.md` (20-row verification matrix and 150-call Gemini API budget allocation). No application code modified; 0 live Gemini API calls used.
