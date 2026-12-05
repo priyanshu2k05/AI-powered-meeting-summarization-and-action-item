@@ -9,7 +9,7 @@
 | Phase | Purpose | Planned Live Calls | Running Total |
 | :--- | :--- | ---: | ---: |
 | D0 | Audit & planning (docs only) | 0 | 0 |
-| D1 | Baseline checks (offline suites + scans + clean install) | 0 | 0 |
+| D1 | Baseline checks (offline suites + scans + clean install; 55 Python + 8 frontend) | 0 | 0 |
 | D2 | Production hardening & local security suite (mocked + live HTTP security checks) | 0 | 0 |
 | D3 | Local production rehearsal & `scripts/smoke_test.py` (1 small text job) | 1 | 1 |
 | D4b.1 | Variance study: 10 synthetic cases (5 existing + 5 new frozen) x 3 runs each | 30 | 31 |
@@ -28,12 +28,11 @@
 
 | ID | Category | What Is Verified | How (Tool / Command / Script) | Pass Criterion | Live API Calls |
 | :--- | :--- | :--- | :--- | :--- | ---: |
-| **T-01** | Core Unit & Pipeline | Transcription parsers, schemas, grounding, chunking, pipeline error mapping, storage CRUD, exporter (Markdown/PDF/JSON), evaluator | `pytest -v -m "not integration" --ignore=tests/test_ui.py --ignore=tests/test_api.py` | 48 / 48 PASS (0 regressions) | 0 |
-| **T-02** | Backend API | Health, CORS, `evidence_span`, CRUD, forged-grounding protection, async job polling, 413 byte cap, 409 lock, TTL, exports | `pytest -v tests/test_api.py` (outside sandbox) | 7+ / 7+ PASS (expanded in D2) | 0 |
-| **T-03** | Streamlit Fallback UI | Legacy `app/main.py` loads cleanly and renders mocked pasted-text flow | `pytest -v tests/test_ui.py` (outside sandbox) | 2 / 2 PASS | 0 |
+| **T-01** | Core Unit & Pipeline | Transcription parsers, schemas, grounding, chunking, pipeline error mapping, storage CRUD, exporter (Markdown/PDF/JSON), evaluator | `pytest -v -m "not integration" --ignore=tests/test_api.py` | 48 / 48 PASS (0 regressions) | 0 |
+| **T-02** | Backend API | Health, CORS, `evidence_span`, CRUD, forged-grounding protection, async job polling, 413 byte cap, 409 lock, TTL, exports | `pytest -v tests/test_api.py` (outside sandbox; total 55 Python tests with T-01) | 7+ / 7+ PASS (expanded in D2) | 0 |
 | **T-04** | Frontend Build & Unit | Strict TypeScript check, Vite production bundle, pure validation/evidence/UI helpers | `cd frontend && npm.cmd run build && node --test tests/*.test.ts` | `tsc` exit 0, bundle built, 8+ / 8+ Node tests PASS | 0 |
 | **T-05** | WCAG Contrast | Every phase-R6 foreground/background, UI border, and focus-ring color pair | `python scripts/check_contrast.py` | 20 / 20 PASS (`>=4.5:1` text, `>=3.0:1` UI borders/focus) | 0 |
-| **T-06** | Python Syntax | Bytecode compilation of all Python modules (`src/`, `server/`, `scripts/`, `app/`) | `python -m compileall src server scripts app` | Exit 0, zero syntax errors | 0 |
+| **T-06** | Python Syntax | Bytecode compilation of all Python modules (`src/`, `server/`, `scripts/`) | `python -m compileall src server scripts` | Exit 0, zero syntax errors | 0 |
 | **T-07** | Static Lint & Audit | Unused imports/names via pure-Python `pyflakes` (if installable) + `npm audit` + `pip-audit` | Run cleanly; record exact output or `NOT RUN` with reason if blocked | 0 high/critical unmitigated findings (honest report) | 0 |
 | **T-08** | Secret & Bundle Scans | Zero hardcoded `AIza` keys or unguarded secrets across git history and `frontend/dist` | `git log -S`, `git grep`, Python scan of `frontend/dist/*.{html,css,js}` | `0` leaked keys, `0` external asset URLs | 0 |
 | **T-09** | Clean Environment Check | Clean venv install of split runtime-only `requirements.txt` + `npm ci` in `frontend/` | Temp venv install + Uvicorn import/health boot; `npm.cmd ci` | App boots cleanly on runtime-only deps (no dev/Windows bloat) | 0 |

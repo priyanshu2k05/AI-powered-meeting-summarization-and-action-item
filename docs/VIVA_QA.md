@@ -7,8 +7,8 @@ Concise, honest answers grounded strictly in this project's architecture, `DECIS
 ### 1. Why did you use the Gemini API for audio transcription instead of local `faster-whisper`?
 We originally planned to use `faster-whisper`, which depends on `av` (PyAV). On this Windows 11 machine, Windows Smart App Control (`VerifiedAndReputablePolicyState=1`) blocked `av._core.pyd` (`ImportError: DLL load failed while importing _core: An Application Control policy has blocked this file`). Rather than disabling OS security or adding fragile workarounds, we made decision **D-005**: keep `Python 3.14.7`, design an abstract `Transcriber` interface in `src/transcriber.py`, and implement `GeminiAudioTranscriber` plus offline `.txt`/`.vtt`/`.srt`/pasted-text parsers. A local Whisper backend can still be plugged in later without changing the pipeline.
 
-### 2. Why did you also avoid `st.dataframe` and `st.table` in Streamlit?
-Both `st.dataframe` and `st.table` trigger `import pandas`, which failed on this machine when Windows Smart App Control blocked `pandas._libs._cyutility` (`D-010`). We replaced them with an escaped GitHub-Flavored Markdown table (`_escape_md_cell` with `unsafe_allow_html=False`) and `st.form` widgets for editing.
+### 2. Why did you migrate from the initial `v1.0` prototype to React + FastAPI (and how did Windows Smart App Control affect the project)?
+The first capstone prototype (`v1.0`, preserved on branch `master` in git history) used Streamlit, where `st.dataframe`/`st.table` even triggered `import pandas` and hit the same Windows Smart App Control policy block on unsigned `pandas._libs._cyutility` (`D-010`). Moving to React + TypeScript + Vite backed by FastAPI (`D-014`–`D-022`) allowed a responsive single-origin UI with interactive Evidence Trail `<mark>` highlighting, background job polling without blocking HTTP requests, clean runtime packaging (`requirements.txt`), and zero `pandas`/Streamlit dependencies.
 
 ### 3. How does your system reduce LLM hallucinations, and what risk still remains?
 We use seven layers (`docs/ARCHITECTURE.md`):
@@ -72,7 +72,7 @@ In `apply_action_item_edits()` (`src/storage.py`), editing `task`, `owner`, `dea
 ### 16. How are uploaded files and API keys protected?
 - `GEMINI_API_KEY` is loaded from `.env` via `python-dotenv`, never hardcoded, never logged, and `.env` is excluded in `.gitignore`.
 - Uploaded files are validated for extension/size, never stored under user-supplied filenames, written into an isolated `tempfile.TemporaryDirectory`, and deleted in `finally` even if transcription or summarization fails (`src/pipeline.py`).
-- No `unsafe_allow_html` is used in Streamlit.
+- In React (`frontend/src/utils/evidence.ts` and `TranscriptPane.tsx`), transcript highlights are rendered solely via plain text slices and React `<mark>` nodes—`dangerouslySetInnerHTML` is never used.
 
 ### 17. What happens if a user uploads a 50 MB audio file or an `.exe` disguised as `.mp3`?
 - Non-whitelisted extensions are rejected before any API call (`PipelineError`).
@@ -85,7 +85,7 @@ Core `fpdf2` fonts (`Helvetica`) only support Latin-1. We verified `C:\Windows\F
 ### 19. What are the main scalability limits of the current design?
 1. Inline audio upload is capped at `15 MB` (no Gemini Files API or audio splitting yet).
 2. Single-file SQLite (`data/meetings.db`) suits single-user desktop use, not concurrent multi-user web traffic.
-3. Synchronous Streamlit processing blocks the session during API calls (1–5 seconds on short clips, longer for large audio).
+3. FastAPI runs with a single worker (`--workers 1`) and single-job lock (`409` when busy) rather than a distributed task queue, protecting Gemini API quota while requiring background polling for long jobs.
 
 ### 20. What would you build next with more time?
 1. Use Gemini's Files API (`client.files.upload()`, up to 2 GB) or audio chunking for multi-hour recordings.
